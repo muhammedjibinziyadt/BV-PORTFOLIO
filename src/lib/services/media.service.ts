@@ -27,6 +27,10 @@ export async function listProjectMedia(
   supabase: SupabaseClient<Database>,
   projectId: string,
 ): Promise<ProjectMedia[]> {
+  if (!uuidSchema.safeParse(projectId).success) {
+    throw new ServiceError('VALIDATION_ERROR', 'Invalid project ID.')
+  }
+
   const { data, error } = await supabase
     .from('project_media')
     .select('*')
@@ -475,6 +479,10 @@ export async function reorderProjectMedia(
   orderedIds: string[],
 ): Promise<void> {
   await requireAdmin(supabase)
+
+  if (!uuidSchema.safeParse(projectId).success) {
+    throw new ServiceError('VALIDATION_ERROR', 'Invalid project ID.')
+  }
 
   const parsed = reorderIdsSchema.safeParse(orderedIds)
   if (!parsed.success) {

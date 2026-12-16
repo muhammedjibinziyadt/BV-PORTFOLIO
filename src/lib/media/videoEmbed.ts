@@ -1,4 +1,5 @@
 import type { EmbedProvider } from '@/types/database'
+import { safeHttpUrlSchema } from '@/lib/schemas/url'
 import { ServiceError } from '@/lib/services/errors'
 
 export interface VideoEmbedFallback {
@@ -203,6 +204,18 @@ export function parseVideoEmbedUrl(
   rawUrl: string,
   customThumbnailUrl: string | null = null,
 ): ParsedVideoEmbed {
+  let safeThumb: string | null = null
+  if (customThumbnailUrl !== null && customThumbnailUrl.trim().length > 0) {
+    const parsedThumb = safeHttpUrlSchema.safeParse(customThumbnailUrl)
+    if (!parsedThumb.success) {
+      throw new ServiceError(
+        'VALIDATION_ERROR',
+        'Custom thumbnail URL must use https:// or http:// protocol.',
+      )
+    }
+    safeThumb = parsedThumb.data
+  }
+  const normalizedThumb = safeThumb
   const trimmed = rawUrl.trim()
 
   if (!trimmed) {
@@ -223,7 +236,7 @@ export function parseVideoEmbedUrl(
     throw new ServiceError('VALIDATION_ERROR', 'Invalid video URL format.')
   }
 
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+  if (url.protocol !== 'https:') {
     throw new ServiceError(
       'VALIDATION_ERROR',
       'Video URL must use https:// protocol.',
@@ -260,12 +273,12 @@ export function parseVideoEmbedUrl(
       canonicalUrl,
       embedUrl,
       defaultAspectRatio: def.defaultAspectRatio,
-      suggestedThumbnailUrl: customThumbnailUrl,
+      suggestedThumbnailUrl: normalizedThumb,
       supportsOfficialScript: true,
       fallback: getVideoEmbedFallback(
         ig.provider,
         canonicalUrl,
-        customThumbnailUrl,
+        normalizedThumb,
       ),
     }
   }
@@ -285,7 +298,7 @@ export function parseVideoEmbedUrl(
         : `https://www.youtube.com/watch?v=${yt.videoId}`
     const embedUrl = `https://www.youtube-nocookie.com/embed/${yt.videoId}?rel=0`
     const suggestedThumbnailUrl =
-      customThumbnailUrl ?? `https://i.ytimg.com/vi/${yt.videoId}/hqdefault.jpg`
+      normalizedThumb ?? `https://i.ytimg.com/vi/${yt.videoId}/hqdefault.jpg`
     const def = VIDEO_PROVIDERS[yt.provider]
 
     return {
@@ -324,12 +337,12 @@ export function parseVideoEmbedUrl(
       canonicalUrl,
       embedUrl,
       defaultAspectRatio: '16:9',
-      suggestedThumbnailUrl: customThumbnailUrl,
+      suggestedThumbnailUrl: normalizedThumb,
       supportsOfficialScript: false,
       fallback: getVideoEmbedFallback(
         'vimeo',
         canonicalUrl,
-        customThumbnailUrl,
+        normalizedThumb,
       ),
     }
   }
