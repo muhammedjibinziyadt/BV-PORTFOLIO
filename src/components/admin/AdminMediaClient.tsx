@@ -1,4 +1,7 @@
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ChevronLeft,
   ChevronRight,
@@ -17,12 +20,13 @@ import {
   type ToastMessage,
 } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminAddVideoEmbedFn,
   adminDeleteMediaFn,
   adminPreviewVideoEmbedFn,
   adminUpdateMediaFn,
-  fetchAdminMediaLibraryState,
+  type AdminMediaLibraryState,
 } from '@/lib/server/admin.functions'
 import type { ParsedVideoEmbed } from '@/lib/media/videoEmbed'
 import {
@@ -33,19 +37,15 @@ import {
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { EmbedProvider, MediaRole, MediaType } from '@/types/database'
 
-export const Route = createFileRoute('/admin/media')({
-  loader: () => fetchAdminMediaLibraryState(),
-  head: () => ({
-    meta: [{ title: 'Media Library — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminMediaLibraryPage,
-})
-
 const PAGE_SIZE = 12
 
-function AdminMediaLibraryPage() {
+export function AdminMediaClient({
+  initialData,
+}: {
+  initialData: AdminMediaLibraryState
+}) {
   const { configured, authenticated, adminEmail, adminRole, mediaItems, projects } =
-    Route.useLoaderData()
+    initialData
   const router = useRouter()
 
   const [selectedProjectId, setSelectedProjectId] = useState(
@@ -140,7 +140,7 @@ function AdminMediaLibraryPage() {
         })
       }
       notify('success', `${files.length} image(s) uploaded and attached.`)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -176,7 +176,7 @@ function AdminMediaLibraryPage() {
         },
       })
       notify('success', 'Image replaced successfully.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -194,12 +194,14 @@ function AdminMediaLibraryPage() {
 
   const handleValidateVideo = async () => {
     try {
-      const parsed = await adminPreviewVideoEmbedFn({
-        data: {
-          url: videoUrl,
-          thumbnailUrl: videoPoster.trim() ? videoPoster.trim() : null,
-        },
-      })
+      const parsed = await unwrapAction(
+        adminPreviewVideoEmbedFn({
+          data: {
+            url: videoUrl,
+            thumbnailUrl: videoPoster.trim() ? videoPoster.trim() : null,
+          },
+        }),
+      )
       setVideoPreview(parsed)
       notify(
         'success',
@@ -218,23 +220,25 @@ function AdminMediaLibraryPage() {
       return
     }
     try {
-      await adminAddVideoEmbedFn({
-        data: {
-          project_id: selectedProjectId,
-          media_role: 'gallery',
-          media_url: videoUrl,
-          embed_provider:
-            videoProvider === 'auto' ? undefined : videoProvider,
-          thumbnail_url: videoPoster.trim() ? videoPoster.trim() : null,
-          caption: videoCaption.trim() ? videoCaption.trim() : null,
-        },
-      })
+      await unwrapAction(
+        adminAddVideoEmbedFn({
+          data: {
+            project_id: selectedProjectId,
+            media_role: 'gallery',
+            media_url: videoUrl,
+            embed_provider:
+              videoProvider === 'auto' ? undefined : videoProvider,
+            thumbnail_url: videoPoster.trim() ? videoPoster.trim() : null,
+            caption: videoCaption.trim() ? videoCaption.trim() : null,
+          },
+        }),
+      )
       setVideoUrl('')
       setVideoPoster('')
       setVideoCaption('')
       setVideoPreview(null)
       notify('success', 'External video embed saved.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -246,9 +250,11 @@ function AdminMediaLibraryPage() {
   const handleChangeRole = async (id: string, role: MediaRole) => {
     setBusyId(id)
     try {
-      await adminUpdateMediaFn({ data: { id, data: { media_role: role } } })
+      await unwrapAction(
+        adminUpdateMediaFn({ data: { id, data: { media_role: role } } }),
+      )
       notify('success', 'Media role updated.')
-      await router.invalidate()
+      router.refresh()
     } finally {
       setBusyId(null)
     }
@@ -258,15 +264,17 @@ function AdminMediaLibraryPage() {
     if (!deleteTarget) return
     setBusyId(deleteTarget.id)
     try {
-      await adminDeleteMediaFn({
-        data: {
-          id: deleteTarget.id,
-          label: deleteTarget.caption || deleteTarget.media_type,
-        },
-      })
+      await unwrapAction(
+        adminDeleteMediaFn({
+          data: {
+            id: deleteTarget.id,
+            label: deleteTarget.caption || deleteTarget.media_type,
+          },
+        }),
+      )
       notify('success', 'Media deleted.')
       setDeleteTarget(null)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -564,8 +572,7 @@ function AdminMediaLibraryPage() {
                     )}
                     {item.project && (
                       <Link
-                        to="/admin/projects/$id"
-                        params={{ id: item.project.id }}
+                        href={`/admin/projects/${item.project.id}`}
                         className="rounded border border-white/10 p-1.5 text-neutral-300 hover:bg-white/10"
                         title="Open in Project Editor"
                       >

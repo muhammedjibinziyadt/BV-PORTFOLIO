@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { ResponsiveImage } from './ResponsiveImage'
 import type { ProjectWithRelations } from '@/types/database'
@@ -62,8 +62,7 @@ export function FannedProjectDeck({ projects }: FannedProjectDeckProps) {
               return (
                 <Link
                   key={project.id}
-                  to="/portfolio/$slug"
-                  params={{ slug: project.slug }}
+                  href={`/portfolio/${project.slug}`}
                   className={cn(
                     'group absolute flex h-[220px] w-[188px] flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.08] bg-white shadow-[0_18px_40px_-15px_rgba(10,11,13,0.22)] transition-all duration-500 ease-out hover:z-40 hover:-translate-y-4 hover:rotate-0 hover:scale-105',
                     DECK_TRANSFORMS[offsetIndex],
@@ -139,8 +138,7 @@ export function FannedProjectDeck({ projects }: FannedProjectDeckProps) {
               return (
                 <Link
                   key={project.id}
-                  to="/portfolio/$slug"
-                  params={{ slug: project.slug }}
+                  href={`/portfolio/${project.slug}`}
                   className="relative h-52 w-44 shrink-0 snap-center overflow-hidden rounded-2xl border border-black/10 bg-[#0a0b0d]"
                 >
                   {cover ? (

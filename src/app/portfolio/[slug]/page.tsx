@@ -1,4 +1,6 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowUpRight, Calendar, Layers, User } from 'lucide-react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
@@ -6,98 +8,76 @@ import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import { VideoEmbedPlayer } from '@/components/portfolio/VideoEmbedPlayer'
 import {
   buildCreativeWorkJsonLd,
-  buildPageHead,
+  buildNextMetadata,
   getSiteBaseUrl,
   truncateSeoDescription,
 } from '@/lib/seo/metadata'
 import { fetchProjectDetailData } from '@/lib/server/public.functions'
 
-export const Route = createFileRoute('/portfolio/$slug')({
-  validateSearch: (search: Record<string, unknown>): { preview?: boolean } => ({
-    preview:
-      search.preview === true ||
-      search.preview === 'true' ||
-      search.preview === '1'
-        ? true
-        : undefined,
-  }),
-  loaderDeps: ({ search }) => ({ preview: Boolean(search.preview) }),
-  loader: ({ params, deps }) =>
-    fetchProjectDetailData({ data: { slug: params.slug, preview: deps.preview } }),
-  head: ({ loaderData, params }) => {
-    const project = loaderData?.project
-    const settings = loaderData?.siteSettings
-    const brand = settings?.brand_name ?? 'Betroverse'
+export const dynamic = 'force-dynamic'
 
-    if (!project) {
-      return buildPageHead({
-        title: `Project Not Found — ${brand}`,
-        description: `Case study unavailable on ${brand}.`,
-        path: `/portfolio/${params.slug}`,
-        siteName: brand,
-        noindex: true,
-      })
-    }
-
-    const ogImage =
-      project.og_image_url ??
-      project.thumbnail_url ??
-      project.media.find((m) => m.media_type === 'image')?.media_url ??
-      project.media.find((m) => m.thumbnail_url)?.thumbnail_url ??
-      null
-
-    const seoTitle = project.seo_title || `${project.title} — ${brand}`
-    const seoDescription = truncateSeoDescription(
-      project.seo_description || project.description,
-      `${project.title} creative case study by ${brand}.`,
-    )
-    const baseUrl = getSiteBaseUrl()
-
-    return buildPageHead({
-      title: seoTitle,
-      description: seoDescription,
-      path: `/portfolio/${project.slug}`,
-      siteName: brand,
-      imageUrl: ogImage,
-      ogType: 'article',
-      noindex: Boolean(loaderData?.isAdminPreview && project.status !== 'published'),
-      jsonLd: settings
-        ? buildCreativeWorkJsonLd(project, settings, baseUrl, ogImage)
-        : undefined,
-    })
-  },
-  component: ProjectDetailPage,
-})
-
-function ProjectDetailPage() {
-  const { siteSettings, isAdminPreview, project, relatedProjects } =
-    Route.useLoaderData()
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ preview?: string }>
+}): Promise<Metadata> {
+  const { slug } = await params
+  const sp = await searchParams
+  const preview = sp.preview === 'true' || sp.preview === '1'
+  const data = await fetchProjectDetailData({ data: { slug, preview } })
+  const project = data.project
+  const settings = data.siteSettings
+  const brand = settings?.brand_name ?? 'Betroverse'
 
   if (!project) {
-    return (
-      <div className="min-h-screen bg-[#fafafb] text-[#0a0b0d]">
-        <SiteHeader brandName={siteSettings.brand_name} />
-        <main className="mx-auto max-w-xl px-5 py-28 text-center">
-          <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#6b7280]">
-            404 &mdash; Case Not Found
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-            Project unavailable
-          </h1>
-          <p className="mt-3 text-sm text-[#6b7280]">
-            This project may be unpublished, moved, or awaiting database setup.
-          </p>
-          <Link
-            to="/portfolio"
-            className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#0a0b0d] px-6 py-3 text-xs font-semibold text-white hover:bg-[#00d26a] hover:text-[#0a0b0d]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>Back to Portfolio</span>
-          </Link>
-        </main>
-        <SiteFooter siteSettings={siteSettings} />
-      </div>
-    )
+    return buildNextMetadata({
+      title: `Project Not Found — ${brand}`,
+      description: `Case study unavailable on ${brand}.`,
+      path: `/portfolio/${slug}`,
+      siteName: brand,
+      noindex: true,
+    })
+  }
+
+  const ogImage =
+    project.og_image_url ??
+    project.thumbnail_url ??
+    project.media.find((m) => m.media_type === 'image')?.media_url ??
+    project.media.find((m) => m.thumbnail_url)?.thumbnail_url ??
+    null
+
+  return buildNextMetadata({
+    title: project.seo_title || `${project.title} — ${brand}`,
+    description: truncateSeoDescription(
+      project.seo_description || project.description,
+      `${project.title} creative case study by ${brand}.`,
+    ),
+    path: `/portfolio/${project.slug}`,
+    siteName: brand,
+    imageUrl: ogImage,
+    ogType: 'article',
+    noindex: Boolean(data.isAdminPreview && project.status !== 'published'),
+  })
+}
+
+export default async function ProjectDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ preview?: string }>
+}) {
+  const { slug } = await params
+  const sp = await searchParams
+  const preview = sp.preview === 'true' || sp.preview === '1'
+
+  const { siteSettings, isAdminPreview, project, relatedProjects } =
+    await fetchProjectDetailData({ data: { slug, preview } })
+
+  if (!project) {
+    notFound()
   }
 
   const imageMedia = project.media.filter((m) => m.media_type === 'image')
@@ -108,14 +88,35 @@ function ProjectDetailPage() {
     videoMedia[0]?.thumbnail_url ??
     null
 
+  const ogImage =
+    project.og_image_url ??
+    project.thumbnail_url ??
+    imageMedia[0]?.media_url ??
+    videoMedia[0]?.thumbnail_url ??
+    null
+  const baseUrl = getSiteBaseUrl()
+  const jsonLd = buildCreativeWorkJsonLd(
+    project,
+    siteSettings,
+    baseUrl,
+    ogImage,
+  )
+
   return (
     <div className="min-h-screen bg-[#fafafb] text-[#0a0b0d]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+        }}
+      />
       {isAdminPreview && project.status !== 'published' && (
         <div className="border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-center text-xs font-medium text-[#0a0b0d]">
-          Admin Draft Preview &mdash; Status: <strong className="uppercase">{project.status}</strong> (not visible to public visitors).{' '}
+          Admin Draft Preview &mdash; Status:{' '}
+          <strong className="uppercase">{project.status}</strong> (not visible to
+          public visitors).{' '}
           <Link
-            to="/admin/projects/$id"
-            params={{ id: project.id }}
+            href={`/admin/projects/${project.id}`}
             className="ml-2 underline hover:text-[#00a854]"
           >
             Return to Editor
@@ -124,17 +125,18 @@ function ProjectDetailPage() {
       )}
       <SiteHeader brandName={siteSettings.brand_name} />
 
-      <main id="main-content" className="mx-auto max-w-[1320px] px-5 pb-24 pt-10 sm:px-8 sm:pt-14">
-        {/* Back Breadcrumb */}
+      <main
+        id="main-content"
+        className="mx-auto max-w-[1320px] px-5 pb-24 pt-10 sm:px-8 sm:pt-14"
+      >
         <Link
-          to="/portfolio"
+          href="/portfolio"
           className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-medium text-[#0a0b0d] transition-colors hover:border-black/25"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>All Works</span>
         </Link>
 
-        {/* Project Header */}
         <header className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-8">
             <div className="flex flex-wrap items-center gap-2">
@@ -163,7 +165,6 @@ function ProjectDetailPage() {
           )}
         </header>
 
-        {/* Project Cover (LCP Image) */}
         {heroCover && (
           <div className="mt-10 overflow-hidden rounded-[28px] border border-black/[0.06] bg-[#0a0b0d] shadow-[0_24px_60px_-24px_rgba(10,11,13,0.28)]">
             <ResponsiveImage
@@ -180,7 +181,6 @@ function ProjectDetailPage() {
           </div>
         )}
 
-        {/* Project Information Bar */}
         <section className="mt-10 grid gap-4 rounded-[24px] border border-black/[0.06] bg-white p-6 sm:grid-cols-3 sm:p-8">
           <div className="flex items-start gap-3">
             <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-[#f3f4f6] text-[#0a0b0d]">
@@ -205,7 +205,9 @@ function ProjectDetailPage() {
                 Discipline
               </p>
               <p className="mt-1 text-sm font-semibold text-[#0a0b0d]">
-                {project.category?.name ?? project.project_type ?? 'Creative Direction'}
+                {project.category?.name ??
+                  project.project_type ??
+                  'Creative Direction'}
               </p>
             </div>
           </div>
@@ -228,7 +230,6 @@ function ProjectDetailPage() {
           </div>
         </section>
 
-        {/* Media Gallery (Images + External Video Embeds in saved display_order) */}
         {project.media.length > 0 && (
           <section className="mt-14 space-y-8">
             <div className="flex items-end justify-between">
@@ -278,7 +279,6 @@ function ProjectDetailPage() {
           </section>
         )}
 
-        {/* Related Projects */}
         {relatedProjects.length > 0 && (
           <section className="mt-20 border-t border-black/[0.06] pt-14">
             <div className="flex items-end justify-between">
@@ -286,7 +286,7 @@ function ProjectDetailPage() {
                 Related Works
               </h2>
               <Link
-                to="/portfolio"
+                href="/portfolio"
                 className="text-xs font-semibold text-[#0a0b0d] hover:text-[#00a854]"
               >
                 View All &rarr;
@@ -302,8 +302,7 @@ function ProjectDetailPage() {
                 return (
                   <Link
                     key={rel.id}
-                    to="/portfolio/$slug"
-                    params={{ slug: rel.slug }}
+                    href={`/portfolio/${rel.slug}`}
                     className="group block"
                   >
                     <div className="aspect-[4/5] overflow-hidden rounded-[22px] border border-black/[0.06] bg-[#f3f4f6]">

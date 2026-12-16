@@ -1,13 +1,15 @@
 # Dependencies
 node_modules/
 
-# Build & Framework Outputs
+# Next.js & Build Outputs
+.next/
+out/
 dist/
 .output/
 .tanstack/
 .nitro/
 .vercel/
-src/routeTree.gen.ts
+next-env.d.ts
 
 # Environment Variables
 .env

@@ -1,4 +1,7 @@
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowDown,
   ArrowLeft,
@@ -22,6 +25,7 @@ import {
 } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { VideoEmbedPlayer } from '@/components/portfolio/VideoEmbedPlayer'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminAddVideoEmbedFn,
   adminDeleteMediaFn,
@@ -29,7 +33,6 @@ import {
   adminReorderMediaFn,
   adminUpdateMediaFn,
   adminUpdateProjectFn,
-  fetchAdminProjectEditorState,
 } from '@/lib/server/admin.functions'
 import type { ParsedVideoEmbed } from '@/lib/media/videoEmbed'
 import {
@@ -38,25 +41,30 @@ import {
 } from '@/lib/services/media.service'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type {
+  Category,
   EmbedProvider,
   MediaRole,
   ProjectMedia,
   ProjectStatus,
+  ProjectWithRelations,
 } from '@/types/database'
 import { slugify } from '@/utils/slug'
 
-export const Route = createFileRoute('/admin/projects/$id')({
-  loader: ({ params }) =>
-    fetchAdminProjectEditorState({ data: { id: params.id } }),
-  head: () => ({
-    meta: [{ title: 'Edit Project — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminProjectEditorPage,
-})
+export interface AdminProjectEditorInitialData {
+  configured: boolean
+  authenticated: boolean
+  adminEmail: string | null
+  project: ProjectWithRelations | null
+  categories: Category[]
+}
 
-function AdminProjectEditorPage() {
+export function AdminProjectEditorClient({
+  initialData,
+}: {
+  initialData: AdminProjectEditorInitialData
+}) {
   const { configured, authenticated, adminEmail, project, categories } =
-    Route.useLoaderData()
+    initialData
   const router = useRouter()
 
   const [title, setTitle] = useState(project?.title ?? '')
@@ -137,7 +145,7 @@ function AdminProjectEditorPage() {
       <AdminShell adminEmail={adminEmail} configured={configured}>
         <p className="text-sm text-neutral-300">Project not found.</p>
         <Link
-          to="/admin/projects"
+          href="/admin/projects"
           className="mt-4 inline-flex items-center gap-1.5 text-xs text-[#00d26a]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -151,26 +159,28 @@ function AdminProjectEditorPage() {
     const nextStatus = overrideStatus ?? status
     setSaving(true)
     try {
-      await adminUpdateProjectFn({
-        data: {
-          id: project.id,
+      await unwrapAction(
+        adminUpdateProjectFn({
           data: {
-            title,
-            slug,
-            client_name: clientName.trim() || null,
-            category_id: categoryId || null,
-            project_type: projectType.trim() || null,
-            description: description.trim() || null,
-            thumbnail_url: thumbnailUrl.trim() || null,
-            seo_title: seoTitle.trim() || null,
-            seo_description: seoDescription.trim() || null,
-            og_image_url: ogImageUrl.trim() || null,
-            display_order: Number(displayOrder) || 0,
-            featured,
-            status: nextStatus,
+            id: project.id,
+            data: {
+              title,
+              slug,
+              client_name: clientName.trim() || null,
+              category_id: categoryId || null,
+              project_type: projectType.trim() || null,
+              description: description.trim() || null,
+              thumbnail_url: thumbnailUrl.trim() || null,
+              seo_title: seoTitle.trim() || null,
+              seo_description: seoDescription.trim() || null,
+              og_image_url: ogImageUrl.trim() || null,
+              display_order: Number(displayOrder) || 0,
+              featured,
+              status: nextStatus,
+            },
           },
-        },
-      })
+        }),
+      )
       setStatus(nextStatus)
       notify(
         'success',
@@ -180,7 +190,7 @@ function AdminProjectEditorPage() {
             ? 'Project saved as draft.'
             : 'Project details updated.',
       )
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -218,7 +228,7 @@ function AdminProjectEditorPage() {
       }
       setImageCaption('')
       notify('success', `${files.length} image(s) uploaded to Supabase Storage.`)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -254,7 +264,7 @@ function AdminProjectEditorPage() {
         },
       })
       notify('success', 'Image replaced in Supabase Storage.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -272,12 +282,14 @@ function AdminProjectEditorPage() {
 
   const handlePreviewVideo = async () => {
     try {
-      const parsed = await adminPreviewVideoEmbedFn({
-        data: {
-          url: videoUrl,
-          thumbnailUrl: videoPoster.trim() ? videoPoster.trim() : null,
-        },
-      })
+      const parsed = await unwrapAction(
+        adminPreviewVideoEmbedFn({
+          data: {
+            url: videoUrl,
+            thumbnailUrl: videoPoster.trim() ? videoPoster.trim() : null,
+          },
+        }),
+      )
       setVideoPreview(parsed)
       notify(
         'success',
@@ -292,24 +304,26 @@ function AdminProjectEditorPage() {
   const handleAttachVideo = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      await adminAddVideoEmbedFn({
-        data: {
-          project_id: project.id,
-          media_role: 'gallery',
-          media_url: videoUrl,
-          embed_provider:
-            videoProvider === 'auto' ? undefined : videoProvider,
-          thumbnail_url: videoPoster.trim() ? videoPoster.trim() : null,
-          caption: videoCaption.trim() ? videoCaption.trim() : null,
-          display_order: project.media.length,
-        },
-      })
+      await unwrapAction(
+        adminAddVideoEmbedFn({
+          data: {
+            project_id: project.id,
+            media_role: 'gallery',
+            media_url: videoUrl,
+            embed_provider:
+              videoProvider === 'auto' ? undefined : videoProvider,
+            thumbnail_url: videoPoster.trim() ? videoPoster.trim() : null,
+            caption: videoCaption.trim() ? videoCaption.trim() : null,
+            display_order: project.media.length,
+          },
+        }),
+      )
       setVideoUrl('')
       setVideoPoster('')
       setVideoCaption('')
       setVideoPreview(null)
       notify('success', 'External video embed attached.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -329,22 +343,24 @@ function AdminProjectEditorPage() {
   const saveMediaEdits = async (item: ProjectMedia) => {
     setBusyMediaId(item.id)
     try {
-      await adminUpdateMediaFn({
-        data: {
-          id: item.id,
+      await unwrapAction(
+        adminUpdateMediaFn({
           data: {
-            caption: editMediaCaption.trim() || null,
-            alt_text: editMediaAlt.trim() || null,
-            thumbnail_url: editMediaThumb.trim() || null,
-            ...(item.media_type === 'video'
-              ? { media_url: editMediaUrl.trim() }
-              : {}),
+            id: item.id,
+            data: {
+              caption: editMediaCaption.trim() || null,
+              alt_text: editMediaAlt.trim() || null,
+              thumbnail_url: editMediaThumb.trim() || null,
+              ...(item.media_type === 'video'
+                ? { media_url: editMediaUrl.trim() }
+                : {}),
+            },
           },
-        },
-      })
+        }),
+      )
       setEditingMediaId(null)
       notify('success', 'Media details updated.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -362,26 +378,30 @@ function AdminProjectEditorPage() {
     const [moved] = next.splice(index, 1)
     next.splice(target, 0, moved)
 
-    await adminReorderMediaFn({
-      data: { projectId: project.id, orderedIds: next.map((m) => m.id) },
-    })
+    await unwrapAction(
+      adminReorderMediaFn({
+        data: { projectId: project.id, orderedIds: next.map((m) => m.id) },
+      }),
+    )
     notify('success', 'Media order updated.')
-    await router.invalidate()
+    router.refresh()
   }
 
   const handleConfirmDeleteMedia = async () => {
     if (!deleteTarget) return
     setBusyMediaId(deleteTarget.id)
     try {
-      await adminDeleteMediaFn({
-        data: {
-          id: deleteTarget.id,
-          label: deleteTarget.caption || deleteTarget.media_type,
-        },
-      })
+      await unwrapAction(
+        adminDeleteMediaFn({
+          data: {
+            id: deleteTarget.id,
+            label: deleteTarget.caption || deleteTarget.media_type,
+          },
+        }),
+      )
       notify('success', 'Media item removed.')
       setDeleteTarget(null)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -400,7 +420,7 @@ function AdminProjectEditorPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#12151c] p-4">
         <div className="flex items-center gap-3">
           <Link
-            to="/admin/projects"
+            href="/admin/projects"
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-neutral-300 hover:bg-white/5"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -418,9 +438,7 @@ function AdminProjectEditorPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/portfolio/$slug"
-            params={{ slug: project.slug }}
-            search={{ preview: true }}
+            href={`/portfolio/${project.slug}?preview=true`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
           >
             <Eye className="h-3.5 w-3.5" />

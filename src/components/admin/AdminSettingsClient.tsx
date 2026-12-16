@@ -1,4 +1,6 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+'use client'
+
+import { useRouter } from 'next/navigation'
 import { Plus, Save, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import {
@@ -7,23 +9,20 @@ import {
   type ToastMessage,
 } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminUpdateSiteSettingsFn,
-  fetchAdminSettingsState,
+  type AdminSettingsState,
 } from '@/lib/server/admin.functions'
 import type { SocialLinkItem } from '@/types/database'
 
-export const Route = createFileRoute('/admin/settings')({
-  loader: () => fetchAdminSettingsState(),
-  head: () => ({
-    meta: [{ title: 'Site Content — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminSettingsPage,
-})
-
-function AdminSettingsPage() {
+export function AdminSettingsClient({
+  initialData,
+}: {
+  initialData: AdminSettingsState
+}) {
   const { configured, authenticated, adminEmail, adminRole, settings } =
-    Route.useLoaderData()
+    initialData
   const router = useRouter()
 
   const [siteTitle, setSiteTitle] = useState(settings.site_title)
@@ -77,34 +76,36 @@ function AdminSettingsPage() {
     e.preventDefault()
     setSaving(true)
     try {
-      await adminUpdateSiteSettingsFn({
-        data: {
-          site_title: siteTitle,
-          brand_name: brandName,
-          tagline,
-          hero_badge: heroBadge,
-          hero_headline_primary: heroHeadlinePrimary,
-          hero_headline_secondary: heroHeadlineSecondary,
-          hero_description: heroDescription,
-          agency_intro_heading: agencyIntroHeading,
-          agency_description: agencyDescription,
-          contact_heading: contactHeading,
-          contact_description: contactDescription,
-          contact_email: contactEmail,
-          contact_phone: contactPhone.trim() || null,
-          contact_location: contactLocation.trim() || null,
-          social_links: socialLinks.filter(
-            (s) => s.label.trim() && s.url.trim(),
-          ),
-          marquee_items: marqueeItems.filter((m) => m.trim().length > 0),
-        },
-      })
+      await unwrapAction(
+        adminUpdateSiteSettingsFn({
+          data: {
+            site_title: siteTitle,
+            brand_name: brandName,
+            tagline,
+            hero_badge: heroBadge,
+            hero_headline_primary: heroHeadlinePrimary,
+            hero_headline_secondary: heroHeadlineSecondary,
+            hero_description: heroDescription,
+            agency_intro_heading: agencyIntroHeading,
+            agency_description: agencyDescription,
+            contact_heading: contactHeading,
+            contact_description: contactDescription,
+            contact_email: contactEmail,
+            contact_phone: contactPhone.trim() || null,
+            contact_location: contactLocation.trim() || null,
+            social_links: socialLinks.filter(
+              (s) => s.label.trim() && s.url.trim(),
+            ),
+            marquee_items: marqueeItems.filter((m) => m.trim().length > 0),
+          },
+        }),
+      )
       setToast({
         id: Date.now(),
         type: 'success',
         text: 'Website content settings saved and synced to public showcase.',
       })
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       setToast({
         id: Date.now(),

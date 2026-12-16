@@ -1,4 +1,6 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+'use client'
+
+import { useRouter } from 'next/navigation'
 import {
   ArrowDown,
   ArrowUp,
@@ -17,23 +19,16 @@ import {
   type ToastMessage,
 } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminCreateCategoryFn,
   adminDeleteCategoryFn,
   adminReorderCategoriesFn,
   adminUpdateCategoryFn,
-  fetchAdminCategoriesState,
+  type AdminCategoriesState,
 } from '@/lib/server/admin.functions'
 import type { CategoryStatus, CategoryWithProjectCount } from '@/types/database'
 import { slugify } from '@/utils/slug'
-
-export const Route = createFileRoute('/admin/categories')({
-  loader: () => fetchAdminCategoriesState(),
-  head: () => ({
-    meta: [{ title: 'Categories — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminCategoriesPage,
-})
 
 const SUGGESTED_CATEGORIES = [
   'Graphic Design',
@@ -46,9 +41,13 @@ const SUGGESTED_CATEGORIES = [
   'Other Creative Works',
 ]
 
-function AdminCategoriesPage() {
+export function AdminCategoriesClient({
+  initialData,
+}: {
+  initialData: AdminCategoriesState
+}) {
   const { configured, authenticated, adminEmail, adminRole, categories } =
-    Route.useLoaderData()
+    initialData
   const router = useRouter()
 
   const [name, setName] = useState('')
@@ -94,20 +93,22 @@ function AdminCategoriesPage() {
     e.preventDefault()
     setBusyId('create')
     try {
-      const created = await adminCreateCategoryFn({
-        data: {
-          name,
-          slug: slug.trim() || undefined,
-          description: description.trim() || null,
-          display_order: categories.length,
-          status: 'active',
-        },
-      })
+      const created = await unwrapAction(
+        adminCreateCategoryFn({
+          data: {
+            name,
+            slug: slug.trim() || undefined,
+            description: description.trim() || null,
+            display_order: categories.length,
+            status: 'active',
+          },
+        }),
+      )
       notify('success', `Category "${created.name}" created.`)
       setName('')
       setSlug('')
       setDescription('')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -129,20 +130,22 @@ function AdminCategoriesPage() {
   const saveEdit = async (id: string) => {
     setBusyId(id)
     try {
-      await adminUpdateCategoryFn({
-        data: {
-          id,
+      await unwrapAction(
+        adminUpdateCategoryFn({
           data: {
-            name: editName,
-            slug: editSlug,
-            description: editDesc.trim() || null,
-            status: editStatus,
+            id,
+            data: {
+              name: editName,
+              slug: editSlug,
+              description: editDesc.trim() || null,
+              status: editStatus,
+            },
           },
-        },
-      })
+        }),
+      )
       setEditingId(null)
       notify('success', 'Category updated.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -156,21 +159,23 @@ function AdminCategoriesPage() {
   const handleToggleStatus = async (category: CategoryWithProjectCount) => {
     setBusyId(category.id)
     try {
-      await adminUpdateCategoryFn({
-        data: {
-          id: category.id,
+      await unwrapAction(
+        adminUpdateCategoryFn({
           data: {
-            status: category.status === 'active' ? 'inactive' : 'active',
+            id: category.id,
+            data: {
+              status: category.status === 'active' ? 'inactive' : 'active',
+            },
           },
-        },
-      })
+        }),
+      )
       notify(
         'success',
         `Category "${category.name}" marked ${
           category.status === 'active' ? 'inactive' : 'active'
         }.`,
       )
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -190,9 +195,11 @@ function AdminCategoriesPage() {
     next.splice(target, 0, moved)
     setBusyId(moved.id)
     try {
-      await adminReorderCategoriesFn({ data: next.map((c) => c.id) })
+      await unwrapAction(
+        adminReorderCategoriesFn({ data: next.map((c) => c.id) }),
+      )
       notify('success', 'Category order updated.')
-      await router.invalidate()
+      router.refresh()
     } finally {
       setBusyId(null)
     }
@@ -202,16 +209,18 @@ function AdminCategoriesPage() {
     if (!deleteTarget) return
     setBusyId(deleteTarget.id)
     try {
-      await adminDeleteCategoryFn({
-        data: {
-          id: deleteTarget.id,
-          detachProjects: deleteTarget.project_count > 0,
-          label: deleteTarget.name,
-        },
-      })
+      await unwrapAction(
+        adminDeleteCategoryFn({
+          data: {
+            id: deleteTarget.id,
+            detachProjects: deleteTarget.project_count > 0,
+            label: deleteTarget.name,
+          },
+        }),
+      )
       notify('success', `Category "${deleteTarget.name}" deleted.`)
       setDeleteTarget(null)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',

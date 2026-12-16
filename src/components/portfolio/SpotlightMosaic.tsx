@@ -1,4 +1,6 @@
-import { Link } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
 import { ArrowUpRight, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { ResponsiveImage } from './ResponsiveImage'
@@ -67,8 +69,7 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
       {/* Elevated Centered Spotlight Card */}
       <div className="pointer-events-none inset-0 flex items-center justify-center pt-6 md:absolute md:pt-0">
         <Link
-          to="/portfolio/$slug"
-          params={{ slug: active.slug }}
+          href={`/portfolio/${active.slug}`}
           className="pointer-events-auto group relative flex w-full max-w-[340px] flex-col justify-between overflow-hidden rounded-[26px] border border-black/10 bg-[#0a0b0d] text-white shadow-[0_32px_70px_-16px_rgba(10,11,13,0.45)] transition-transform duration-500 hover:-translate-y-1.5"
         >
           <div className="relative aspect-[4/5] w-full overflow-hidden">

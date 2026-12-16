@@ -1,4 +1,6 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+'use client'
+
+import { useRouter } from 'next/navigation'
 import {
   ArrowDown,
   ArrowUp,
@@ -30,25 +32,22 @@ import {
   parseVideoEmbedUrl,
   type ParsedVideoEmbed,
 } from '@/lib/media/videoEmbed'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminAddVideoEmbedFn,
   adminDeleteMediaFn,
   adminUpdateMediaFn,
-  fetchAdminVideosState,
+  type AdminVideosState,
 } from '@/lib/server/admin.functions'
 import type { ProjectMediaWithProject } from '@/lib/services/media.service'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { EmbedProvider, MediaPublishStatus } from '@/types/database'
 
-export const Route = createFileRoute('/admin/videos')({
-  loader: () => fetchAdminVideosState(),
-  head: () => ({
-    meta: [{ title: 'Videos — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminVideosPage,
-})
-
-function AdminVideosPage() {
+export function AdminVideosClient({
+  initialData,
+}: {
+  initialData: AdminVideosState
+}) {
   const {
     configured,
     authenticated,
@@ -57,7 +56,7 @@ function AdminVideosPage() {
     videos,
     projects,
     categories,
-  } = Route.useLoaderData()
+  } = initialData
   const router = useRouter()
 
   const [showCreate, setShowCreate] = useState(true)
@@ -210,21 +209,23 @@ function AdminVideosPage() {
 
     setBusyId('create')
     try {
-      await adminAddVideoEmbedFn({
-        data: {
-          project_id: projectId,
-          media_role: 'gallery',
-          media_url: videoUrl,
-          embed_provider: detected.provider,
-          title: title.trim() || null,
-          description: description.trim() || null,
-          category_id: categoryId || null,
-          thumbnail_url: thumbnailUrl.trim() || null,
-          featured,
-          status,
-          display_order: Number(displayOrder) || 0,
-        },
-      })
+      await unwrapAction(
+        adminAddVideoEmbedFn({
+          data: {
+            project_id: projectId,
+            media_role: 'gallery',
+            media_url: videoUrl,
+            embed_provider: detected.provider,
+            title: title.trim() || null,
+            description: description.trim() || null,
+            category_id: categoryId || null,
+            thumbnail_url: thumbnailUrl.trim() || null,
+            featured,
+            status,
+            display_order: Number(displayOrder) || 0,
+          },
+        }),
+      )
       notify(
         'success',
         `${detected.fallback.providerLabel} added cleanly.`,
@@ -238,7 +239,7 @@ function AdminVideosPage() {
       setThumbnailUrl('')
       setFeatured(false)
       setDisplayOrder(videos.length + 1)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -263,23 +264,25 @@ function AdminVideosPage() {
   const saveEdit = async (item: ProjectMediaWithProject) => {
     setBusyId(item.id)
     try {
-      await adminUpdateMediaFn({
-        data: {
-          id: item.id,
+      await unwrapAction(
+        adminUpdateMediaFn({
           data: {
-            title: editTitle.trim() || null,
-            description: editDescription.trim() || null,
-            media_url: editUrl.trim(),
-            category_id: editCategoryId || null,
-            thumbnail_url: editThumb.trim() || null,
-            status: editStatus,
-            featured: editFeatured,
+            id: item.id,
+            data: {
+              title: editTitle.trim() || null,
+              description: editDescription.trim() || null,
+              media_url: editUrl.trim(),
+              category_id: editCategoryId || null,
+              thumbnail_url: editThumb.trim() || null,
+              status: editStatus,
+              featured: editFeatured,
+            },
           },
-        },
-      })
+        }),
+      )
       setEditingId(null)
       notify('success', 'Video entry updated.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -295,14 +298,16 @@ function AdminVideosPage() {
     try {
       const next: MediaPublishStatus =
         item.status === 'published' ? 'draft' : 'published'
-      await adminUpdateMediaFn({
-        data: { id: item.id, data: { status: next } },
-      })
+      await unwrapAction(
+        adminUpdateMediaFn({
+          data: { id: item.id, data: { status: next } },
+        }),
+      )
       notify(
         'success',
         next === 'published' ? 'Video published.' : 'Video unpublished (draft).',
       )
-      await router.invalidate()
+      router.refresh()
     } finally {
       setBusyId(null)
     }
@@ -311,10 +316,12 @@ function AdminVideosPage() {
   const handleToggleFeatured = async (item: ProjectMediaWithProject) => {
     setBusyId(item.id)
     try {
-      await adminUpdateMediaFn({
-        data: { id: item.id, data: { featured: !item.featured } },
-      })
-      await router.invalidate()
+      await unwrapAction(
+        adminUpdateMediaFn({
+          data: { id: item.id, data: { featured: !item.featured } },
+        }),
+      )
+      router.refresh()
     } finally {
       setBusyId(null)
     }
@@ -328,15 +335,19 @@ function AdminVideosPage() {
     setBusyId(item.id)
     try {
       await Promise.all([
-        adminUpdateMediaFn({
-          data: { id: item.id, data: { display_order: targetIdx } },
-        }),
-        adminUpdateMediaFn({
-          data: { id: sibling.id, data: { display_order: idx } },
-        }),
+        unwrapAction(
+          adminUpdateMediaFn({
+            data: { id: item.id, data: { display_order: targetIdx } },
+          }),
+        ),
+        unwrapAction(
+          adminUpdateMediaFn({
+            data: { id: sibling.id, data: { display_order: idx } },
+          }),
+        ),
       ])
       notify('success', 'Video display order updated.')
-      await router.invalidate()
+      router.refresh()
     } finally {
       setBusyId(null)
     }
@@ -346,15 +357,17 @@ function AdminVideosPage() {
     if (!deleteTarget) return
     setBusyId(deleteTarget.id)
     try {
-      await adminDeleteMediaFn({
-        data: {
-          id: deleteTarget.id,
-          label: deleteTarget.title || deleteTarget.embed_provider || 'video',
-        },
-      })
+      await unwrapAction(
+        adminDeleteMediaFn({
+          data: {
+            id: deleteTarget.id,
+            label: deleteTarget.title || deleteTarget.embed_provider || 'video',
+          },
+        }),
+      )
       notify('success', 'Video entry removed.')
       setDeleteTarget(null)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',

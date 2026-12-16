@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { DEFAULT_SITE_SETTINGS } from '@/lib/services/settings.service'
 import type { SiteSettings } from '@/types/database'
@@ -51,13 +51,13 @@ export function SiteFooter({
               </p>
               <ul className="mt-4 space-y-2.5 text-sm text-[#52525b]">
                 <li>
-                  <Link to="/" className="transition-colors hover:text-[#0a0b0d]">
+                  <Link href="/" className="transition-colors hover:text-[#0a0b0d]">
                     Home
                   </Link>
                 </li>
                 <li>
                   <Link
-                    to="/portfolio"
+                    href="/portfolio"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     All Works
@@ -65,8 +65,7 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
-                    to="/"
-                    hash="selected-works"
+                    href="/#selected-works"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Selected Works
@@ -74,8 +73,7 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
-                    to="/"
-                    hash="agency-process"
+                    href="/#agency-process"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Creative Process
@@ -91,8 +89,7 @@ export function SiteFooter({
               <ul className="mt-4 space-y-2.5 text-sm text-[#52525b]">
                 <li>
                   <Link
-                    to="/"
-                    hash="agency-intro"
+                    href="/#agency-intro"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     About Studio
@@ -100,8 +97,7 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
-                    to="/"
-                    hash="contact"
+                    href="/#contact"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Start a Project
@@ -109,7 +105,7 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
-                    to="/admin"
+                    href="/admin"
                     className="inline-flex items-center gap-1 transition-colors hover:text-[#0a0b0d]"
                   >
                     <span>Admin CMS</span>

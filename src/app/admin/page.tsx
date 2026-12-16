@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import type { Metadata } from 'next'
+import Link from 'next/link'
 import {
   Activity,
   ArrowUpRight,
@@ -15,15 +16,14 @@ import { AdminAuthRequiredCard } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { fetchAdminOverviewState } from '@/lib/server/admin.functions'
 
-export const Route = createFileRoute('/admin/')({
-  loader: () => fetchAdminOverviewState(),
-  head: () => ({
-    meta: [{ title: 'Dashboard — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminOverviewPage,
-})
+export const dynamic = 'force-dynamic'
 
-function AdminOverviewPage() {
+export const metadata: Metadata = {
+  title: 'Dashboard — Betroverse Admin',
+  robots: { index: false, follow: false },
+}
+
+export default async function AdminOverviewPage() {
   const {
     configured,
     authenticated,
@@ -32,7 +32,7 @@ function AdminOverviewPage() {
     metrics,
     recentProjects,
     recentActivities,
-  } = Route.useLoaderData()
+  } = await fetchAdminOverviewState()
 
   if (configured && !authenticated) {
     return (
@@ -81,7 +81,6 @@ function AdminOverviewPage() {
       adminRole={adminRole}
       configured={configured}
     >
-      {/* Header + Quick Actions */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-xl font-semibold text-white">
@@ -95,21 +94,21 @@ function AdminOverviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/admin/projects"
+            href="/admin/projects"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#00d26a] px-4 py-2 text-xs font-semibold text-[#0a0b0d]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Manage Projects</span>
           </Link>
           <Link
-            to="/admin/media"
+            href="/admin/media"
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
           >
             <Images className="h-3.5 w-3.5" />
             <span>Media Library</span>
           </Link>
           <Link
-            to="/admin/settings"
+            href="/admin/settings"
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
           >
             <Settings className="h-3.5 w-3.5" />
@@ -118,7 +117,6 @@ function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* Real Statistics Grid */}
       <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {statCards.map((card) => {
           const Icon = card.icon
@@ -142,14 +140,12 @@ function AdminOverviewPage() {
         })}
       </section>
 
-      {/* Recent Projects + Recent Activities */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        {/* Recent Projects */}
         <section className="rounded-xl border border-white/10 bg-[#12151c] p-6 lg:col-span-7">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-white">Recent Projects</h2>
             <Link
-              to="/admin/projects"
+              href="/admin/projects"
               className="text-xs font-medium text-[#00d26a] hover:underline"
             >
               View All &rarr;
@@ -166,8 +162,7 @@ function AdminOverviewPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <Link
-                        to="/admin/projects/$id"
-                        params={{ id: project.id }}
+                        href={`/admin/projects/${project.id}`}
                         className="truncate font-medium text-white hover:text-[#00d26a]"
                       >
                         {project.title}
@@ -195,8 +190,7 @@ function AdminOverviewPage() {
                       {project.status}
                     </span>
                     <Link
-                      to="/admin/projects/$id"
-                      params={{ id: project.id }}
+                      href={`/admin/projects/${project.id}`}
                       className="rounded-md border border-white/10 p-1.5 text-neutral-300 hover:bg-white/10"
                       title="Edit project"
                     >
@@ -210,12 +204,11 @@ function AdminOverviewPage() {
             <div className="mt-6 rounded-xl border border-dashed border-white/10 p-8 text-center text-xs text-neutral-400">
               {configured
                 ? 'No projects in Supabase yet. Head to Projects to create your first case study.'
-                : 'Connect Supabase in .env to display live project records.'}
+                : 'Connect Supabase in .env.local or Vercel to display live project records.'}
             </div>
           )}
         </section>
 
-        {/* Recent Activities */}
         <section className="rounded-xl border border-white/10 bg-[#12151c] p-6 lg:col-span-5">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">

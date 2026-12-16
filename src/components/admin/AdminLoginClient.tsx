@@ -1,19 +1,20 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowLeft, Shield } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { adminSignInFn, fetchAdminDashboardState } from '@/lib/server/admin.functions'
+import { unwrapAction } from '@/lib/server/actionClient'
+import { adminSignInFn } from '@/lib/server/admin.functions'
 
-export const Route = createFileRoute('/admin/login')({
-  loader: () => fetchAdminDashboardState(),
-  head: () => ({
-    meta: [{ title: 'Admin Sign In — Betroverse' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminLoginPage,
-})
-
-function AdminLoginPage() {
-  const { configured, authenticated } = Route.useLoaderData()
-  const navigate = useNavigate()
+export function AdminLoginClient({
+  configured,
+  authenticated,
+}: {
+  configured: boolean
+  authenticated: boolean
+}) {
+  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -21,17 +22,18 @@ function AdminLoginPage() {
 
   useEffect(() => {
     if (authenticated) {
-      void navigate({ to: '/admin' })
+      router.replace('/admin')
     }
-  }, [authenticated, navigate])
+  }, [authenticated, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setSubmitting(true)
     try {
-      await adminSignInFn({ data: { email, password } })
-      await navigate({ to: '/admin' })
+      await unwrapAction(adminSignInFn({ data: { email, password } }))
+      router.push('/admin')
+      router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed.')
     } finally {
@@ -58,9 +60,10 @@ function AdminLoginPage() {
 
         {!configured && (
           <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-            Configure <code className="font-mono">VITE_SUPABASE_URL</code> and{' '}
-            <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in{' '}
-            <code className="font-mono">.env</code> before signing in.
+            Configure{' '}
+            <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
+            <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
+            in <code className="font-mono">.env.local</code> before signing in.
           </div>
         )}
 
@@ -117,7 +120,7 @@ function AdminLoginPage() {
 
         <div className="mt-6 border-t border-white/10 pt-4 text-center">
           <Link
-            to="/"
+            href="/"
             className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

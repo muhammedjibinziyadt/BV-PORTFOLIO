@@ -1,4 +1,6 @@
-import { Link } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
 import { ArrowUpRight, RotateCw } from 'lucide-react'
 import { useState } from 'react'
 import { ResponsiveImage } from './ResponsiveImage'
@@ -212,8 +214,7 @@ export function HangingFlipCards({ projects }: HangingFlipCardsProps) {
                                 </p>
                               </div>
                               <Link
-                                to="/portfolio/$slug"
-                                params={{ slug: project.slug }}
+                                href={`/portfolio/${project.slug}`}
                                 onClick={(e) => e.stopPropagation()}
                                 className="inline-flex items-center gap-1 rounded-full bg-[#0a0b0d] px-3.5 py-2 text-[11px] font-medium text-white transition-colors hover:bg-[#00d26a] hover:text-[#0a0b0d]"
                               >
@@ -307,7 +308,7 @@ export function HangingFlipCards({ projects }: HangingFlipCardsProps) {
                               </p>
                             </div>
                             <Link
-                              to="/portfolio"
+                              href="/portfolio"
                               onClick={(e) => e.stopPropagation()}
                               className="inline-flex w-fit items-center gap-1 rounded-full bg-[#0a0b0d] px-4 py-2 text-[11px] font-medium text-white hover:bg-[#00d26a] hover:text-[#0a0b0d]"
                             >

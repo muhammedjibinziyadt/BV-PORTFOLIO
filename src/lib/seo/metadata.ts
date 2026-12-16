@@ -1,12 +1,11 @@
+import type { Metadata } from 'next'
 import type { ProjectWithRelations, SiteSettings } from '@/types/database'
 
 export function getSiteBaseUrl(requestUrl?: string): string {
   const configured =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SITE_URL) ||
-    (typeof process !== 'undefined' && process.env?.VITE_SITE_URL) ||
-    (typeof process !== 'undefined' && process.env?.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : undefined)
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.VITE_SITE_URL ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined)
 
   if (typeof configured === 'string' && configured.trim().length > 0) {
     return configured.trim().replace(/\/+$/, '')
@@ -94,6 +93,37 @@ export function buildPageHead(input: PageSeoInput) {
     meta,
     links,
     ...(scripts ? { scripts } : {}),
+  }
+}
+
+export function buildNextMetadata(input: PageSeoInput): Metadata {
+  const baseUrl = getSiteBaseUrl()
+  const normalizedPath = input.path.startsWith('/') ? input.path : `/${input.path}`
+  const canonicalUrl = `${baseUrl}${normalizedPath === '/' ? '' : normalizedPath}`
+
+  return {
+    title: input.title,
+    description: input.description,
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    robots: input.noindex
+      ? { index: false, follow: false }
+      : { index: true, follow: true },
+    openGraph: {
+      type: input.ogType ?? 'website',
+      title: input.title,
+      description: input.description,
+      url: canonicalUrl,
+      siteName: input.siteName ?? 'Betroverse',
+      ...(input.imageUrl ? { images: [{ url: input.imageUrl }] } : {}),
+    },
+    twitter: {
+      card: input.imageUrl ? 'summary_large_image' : 'summary',
+      title: input.title,
+      description: input.description,
+      ...(input.imageUrl ? { images: [input.imageUrl] } : {}),
+    },
   }
 }
 

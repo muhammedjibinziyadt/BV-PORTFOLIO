@@ -1,26 +1,28 @@
 import { createServerClient } from '@supabase/ssr'
-import { getCookies, setCookie } from '@tanstack/react-start/server'
+import { cookies } from 'next/headers'
 import type { Database } from '@/types/database'
 import { getSupabaseEnv } from './env'
 
 /**
- * Creates a per-request Supabase SSR client bound to TanStack Start request/response cookies.
- * Always call inside server functions / server loaders — never share across requests.
+ * Creates a per-request Supabase SSR client bound to Next.js App Router request cookies.
+ * Always call inside Server Components, Server Actions, or Route Handlers.
  */
-export function createSupabaseServerClient() {
+export async function createSupabaseServerClient() {
   const { url, anonKey } = getSupabaseEnv()
+  const cookieStore = await cookies()
 
   return createServerClient<Database>(url, anonKey, {
     cookies: {
       getAll() {
-        return Object.entries(getCookies()).map(([name, value]) => ({
-          name,
-          value,
-        }))
+        return cookieStore.getAll()
       },
-      setAll(cookies) {
-        for (const cookie of cookies) {
-          setCookie(cookie.name, cookie.value, cookie.options)
+      setAll(cookiesToSet) {
+        try {
+          for (const cookie of cookiesToSet) {
+            cookieStore.set(cookie.name, cookie.value, cookie.options)
+          }
+        } catch {
+          // Called during Server Component render where cookies cannot be mutated directly.
         }
       },
     },

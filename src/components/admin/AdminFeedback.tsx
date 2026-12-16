@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Shield, X, XCircle } from 'lucide-react'
 
 export interface ToastMessage {
@@ -134,7 +134,7 @@ export function AdminAuthRequiredCard() {
         projects, media, categories, and website settings.
       </p>
       <Link
-        to="/admin/login"
+        href="/admin/login"
         className="mt-5 inline-flex rounded-lg bg-[#00d26a] px-5 py-2.5 text-xs font-semibold text-[#0a0b0d]"
       >
         Go to Admin Sign In

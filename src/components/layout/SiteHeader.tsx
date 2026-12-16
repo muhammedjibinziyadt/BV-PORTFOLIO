@@ -1,20 +1,23 @@
-import { Link, useRouterState } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { Menu, Shield, X } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '@/utils/cn'
 
 const NAV_ITEMS = [
-  { label: 'Home', to: '/' as const, hash: undefined },
-  { label: 'Work', to: '/portfolio' as const, hash: undefined },
-  { label: 'Selected', to: '/' as const, hash: 'selected-works' },
-  { label: 'Process', to: '/' as const, hash: 'agency-process' },
-  { label: 'About', to: '/' as const, hash: 'agency-intro' },
-  { label: 'Contact', to: '/' as const, hash: 'contact' },
+  { label: 'Home', to: '/', hash: undefined },
+  { label: 'Work', to: '/portfolio', hash: undefined },
+  { label: 'Selected', to: '/', hash: 'selected-works' },
+  { label: 'Process', to: '/', hash: 'agency-process' },
+  { label: 'About', to: '/', hash: 'agency-intro' },
+  { label: 'Contact', to: '/', hash: 'contact' },
 ]
 
 export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string }) {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const pathname = usePathname() || '/'
 
   return (
     <header className="sticky top-0 z-40 border-b border-black/[0.05] bg-[#fafafb]/85 backdrop-blur-md">
@@ -27,7 +30,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-5 sm:px-8">
         {/* Brand Wordmark */}
         <Link
-          to="/"
+          href="/"
           className="group inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[#0a0b0d]"
         >
           <span className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-[#0a0b0d] text-white transition-transform duration-300 group-hover:scale-105">
@@ -53,8 +56,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
             return (
               <Link
                 key={item.label}
-                to={item.to}
-                hash={item.hash}
+                href={item.hash ? `${item.to}#${item.hash}` : item.to}
                 className={cn(
                   'inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors',
                   isActive
@@ -77,13 +79,13 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
         {/* Right Utility Actions */}
         <div className="flex items-center gap-2.5">
           <Link
-            to="/portfolio"
+            href="/portfolio"
             className="hidden rounded-full bg-[#0a0b0d] px-4 py-1.5 text-xs font-medium text-white transition-all hover:bg-[#00d26a] hover:text-[#0a0b0d] sm:inline-flex"
           >
             Explore Work
           </Link>
           <Link
-            to="/admin"
+            href="/admin"
             title="Admin Studio"
             aria-label="Admin Studio"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] transition-colors hover:border-black/25 hover:bg-black/[0.03]"
@@ -110,8 +112,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.label}
-                to={item.to}
-                hash={item.hash}
+                href={item.hash ? `${item.to}#${item.hash}` : item.to}
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#0a0b0d] hover:bg-[#f3f4f6]"
               >
@@ -121,14 +122,14 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
             ))}
             <div className="mt-2 flex items-center gap-2 border-t border-black/[0.06] pt-3">
               <Link
-                to="/portfolio"
+                href="/portfolio"
                 onClick={() => setMobileOpen(false)}
                 className="flex-1 rounded-full bg-[#0a0b0d] px-4 py-2.5 text-center text-xs font-medium text-white"
               >
                 Explore Work
               </Link>
               <Link
-                to="/admin"
+                href="/admin"
                 onClick={() => setMobileOpen(false)}
                 className="rounded-full border border-black/15 px-4 py-2.5 text-xs font-medium text-[#0a0b0d]"
               >

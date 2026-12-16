@@ -1,4 +1,6 @@
-import { Link } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
 import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { ResponsiveImage } from './ResponsiveImage'
@@ -29,7 +31,7 @@ export function FeaturedBannerSlider({ projects }: FeaturedBannerSliderProps) {
           </h3>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
-              to="/admin"
+              href="/admin"
               className="inline-flex items-center gap-1.5 rounded-full bg-[#00d26a] px-5 py-2.5 text-xs font-semibold text-[#0a0b0d] transition-transform hover:scale-105"
             >
               <span>Open Admin Studio</span>
@@ -135,8 +137,7 @@ export function FeaturedBannerSlider({ projects }: FeaturedBannerSliderProps) {
 
               <div className="mt-5 flex items-center gap-3">
                 <Link
-                  to="/portfolio/$slug"
-                  params={{ slug: current.slug }}
+                  href={`/portfolio/${current.slug}`}
                   className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0a0b0d] transition-colors hover:bg-[#b8ff3b]"
                 >
                   <span>View Case</span>

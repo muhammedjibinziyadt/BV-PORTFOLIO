@@ -1,4 +1,6 @@
-import { createServerFn } from '@tanstack/react-start'
+'use server'
+
+import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import type {
   AdminActivityLog,
@@ -49,11 +51,13 @@ import {
   createProjectSchema,
   createVideoMediaSchema,
   reorderIdsSchema,
+  safeHttpUrlSchema,
   updateCategorySchema,
   updateMediaSchema,
   updateProjectSchema,
   updateSiteSettingsSchema,
 } from '@/lib/schemas'
+import type { ActionResult } from './actionClient'
 
 export interface AdminDashboardOverviewState {
   configured: boolean
@@ -119,105 +123,123 @@ const EMPTY_METRICS: AdminDashboardMetrics = {
   activeCategories: 0,
 }
 
-export const fetchAdminOverviewState = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<AdminDashboardOverviewState> => {
-    if (!isSupabaseConfigured()) {
+async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
+  try {
+    const data = await fn()
+    return { ok: true, data }
+  } catch (err) {
+    if (err instanceof z.ZodError) {
       return {
-        configured: false,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        metrics: EMPTY_METRICS,
-        recentProjects: [],
-        recentActivities: [],
+        ok: false,
+        error: err.issues[0]?.message ?? 'Invalid input payload.',
       }
     }
-
-    const supabase = createSupabaseServerClient()
-    const session = await getCurrentAdminSession(supabase)
-    if (!session) {
-      return {
-        configured: true,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        metrics: EMPTY_METRICS,
-        recentProjects: [],
-        recentActivities: [],
-      }
+    if (err instanceof Error && err.message) {
+      return { ok: false, error: err.message }
     }
+    return { ok: false, error: 'An unexpected server error occurred.' }
+  }
+}
 
-    const [metrics, recentProjects, recentActivities] = await Promise.all([
-      getAdminDashboardMetrics(supabase),
-      listAllProjects(supabase, {
-        sortBy: 'updated_at',
-        sortOrder: 'desc',
-        limit: 6,
-      }),
-      listRecentAdminActivity(supabase, 12).catch(() => []),
-    ])
+function revalidateAllRoutes() {
+  revalidatePath('/', 'layout')
+  revalidatePath('/portfolio')
+  revalidatePath('/admin', 'layout')
+}
 
+export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      metrics: EMPTY_METRICS,
+      recentProjects: [],
+      recentActivities: [],
+    }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
     return {
       configured: true,
-      authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
-      metrics,
-      recentProjects,
-      recentActivities,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      metrics: EMPTY_METRICS,
+      recentProjects: [],
+      recentActivities: [],
     }
-  },
-)
+  }
 
-export const fetchAdminDashboardState = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<AdminProjectsState> => {
-    if (!isSupabaseConfigured()) {
-      return {
-        configured: false,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        projects: [],
-        categories: [],
-      }
+  const [metrics, recentProjects, recentActivities] = await Promise.all([
+    getAdminDashboardMetrics(supabase),
+    listAllProjects(supabase, {
+      sortBy: 'updated_at',
+      sortOrder: 'desc',
+      limit: 6,
+    }),
+    listRecentAdminActivity(supabase, 12).catch(() => []),
+  ])
+
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    adminRole: session.profile.role,
+    metrics,
+    recentProjects,
+    recentActivities,
+  }
+}
+
+export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      projects: [],
+      categories: [],
     }
+  }
 
-    const supabase = createSupabaseServerClient()
-    const session = await getCurrentAdminSession(supabase)
-    if (!session) {
-      return {
-        configured: true,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        projects: [],
-        categories: [],
-      }
-    }
-
-    const [projects, categories] = await Promise.all([
-      listAllProjects(supabase, {
-        sortBy: 'display_order',
-        sortOrder: 'asc',
-        limit: 100,
-      }),
-      listAllCategories(supabase),
-    ])
-
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
     return {
       configured: true,
-      authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
-      projects,
-      categories,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      projects: [],
+      categories: [],
     }
-  },
-)
+  }
 
-export const fetchAdminCategoriesState = createServerFn({
-  method: 'GET',
-}).handler(async (): Promise<AdminCategoriesState> => {
+  const [projects, categories] = await Promise.all([
+    listAllProjects(supabase, {
+      sortBy: 'display_order',
+      sortOrder: 'asc',
+      limit: 100,
+    }),
+    listAllCategories(supabase),
+  ])
+
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    adminRole: session.profile.role,
+    projects,
+    categories,
+  }
+}
+
+export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState> {
   if (!isSupabaseConfigured()) {
     return {
       configured: false,
@@ -228,7 +250,7 @@ export const fetchAdminCategoriesState = createServerFn({
     }
   }
 
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const session = await getCurrentAdminSession(supabase)
   if (!session) {
     return {
@@ -249,11 +271,9 @@ export const fetchAdminCategoriesState = createServerFn({
     adminRole: session.profile.role,
     categories,
   }
-})
+}
 
-export const fetchAdminMediaLibraryState = createServerFn({
-  method: 'GET',
-}).handler(async (): Promise<AdminMediaLibraryState> => {
+export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibraryState> {
   if (!isSupabaseConfigured()) {
     return {
       configured: false,
@@ -265,7 +285,7 @@ export const fetchAdminMediaLibraryState = createServerFn({
     }
   }
 
-  const supabase = createSupabaseServerClient()
+  const supabase = await createSupabaseServerClient()
   const session = await getCurrentAdminSession(supabase)
   if (!session) {
     return {
@@ -280,7 +300,11 @@ export const fetchAdminMediaLibraryState = createServerFn({
 
   const [mediaItems, projects] = await Promise.all([
     listAllMediaLibrary(supabase),
-    listAllProjects(supabase, { sortBy: 'display_order', sortOrder: 'asc', limit: 100 }),
+    listAllProjects(supabase, {
+      sortBy: 'display_order',
+      sortOrder: 'asc',
+      limit: 100,
+    }),
   ])
 
   return {
@@ -291,222 +315,249 @@ export const fetchAdminMediaLibraryState = createServerFn({
     mediaItems,
     projects,
   }
-})
+}
 
-export const fetchAdminVideosState = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<AdminVideosState> => {
-    if (!isSupabaseConfigured()) {
-      return {
-        configured: false,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        videos: [],
-        projects: [],
-        categories: [],
-      }
+export async function fetchAdminVideosState(): Promise<AdminVideosState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      videos: [],
+      projects: [],
+      categories: [],
     }
+  }
 
-    const supabase = createSupabaseServerClient()
-    const session = await getCurrentAdminSession(supabase)
-    if (!session) {
-      return {
-        configured: true,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        videos: [],
-        projects: [],
-        categories: [],
-      }
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      videos: [],
+      projects: [],
+      categories: [],
     }
+  }
 
-    const [videos, projects, categories] = await Promise.all([
-      listVideoMediaLibrary(supabase),
-      listAllProjects(supabase, { sortBy: 'display_order', sortOrder: 'asc', limit: 100 }),
-      listAllCategories(supabase),
-    ])
+  const [videos, projects, categories] = await Promise.all([
+    listVideoMediaLibrary(supabase),
+    listAllProjects(supabase, {
+      sortBy: 'display_order',
+      sortOrder: 'asc',
+      limit: 100,
+    }),
+    listAllCategories(supabase),
+  ])
 
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    adminRole: session.profile.role,
+    videos,
+    projects,
+    categories,
+  }
+}
+
+export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      settings: DEFAULT_SITE_SETTINGS,
+    }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      settings: DEFAULT_SITE_SETTINGS,
+    }
+  }
+
+  const settings = await getSiteSettings(supabase)
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    adminRole: session.profile.role,
+    settings,
+  }
+}
+
+export async function fetchAdminProjectEditorState(input: {
+  data: { id: string }
+}): Promise<{
+  configured: boolean
+  authenticated: boolean
+  adminEmail: string | null
+  project: ProjectWithRelations | null
+  categories: Category[]
+}> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      project: null,
+      categories: [],
+    }
+  }
+
+  const parsedId = z.object({ id: z.string().uuid() }).safeParse(input?.data)
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      project: null,
+      categories: [],
+    }
+  }
+
+  if (!parsedId.success) {
     return {
       configured: true,
       authenticated: true,
       adminEmail: session.profile.email,
-      adminRole: session.profile.role,
-      videos,
-      projects,
-      categories,
+      project: null,
+      categories: [],
     }
-  },
-)
+  }
 
-export const fetchAdminSettingsState = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<AdminSettingsState> => {
-    if (!isSupabaseConfigured()) {
-      return {
-        configured: false,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        settings: DEFAULT_SITE_SETTINGS,
-      }
-    }
+  const [project, categories] = await Promise.all([
+    getProjectById(supabase, parsedId.data.id),
+    listAllCategories(supabase),
+  ])
 
-    const supabase = createSupabaseServerClient()
-    const session = await getCurrentAdminSession(supabase)
-    if (!session) {
-      return {
-        configured: true,
-        authenticated: false,
-        adminEmail: null,
-        adminRole: null,
-        settings: DEFAULT_SITE_SETTINGS,
-      }
-    }
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    project,
+    categories,
+  }
+}
 
-    const settings = await getSiteSettings(supabase)
-    return {
-      configured: true,
-      authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
-      settings,
-    }
-  },
-)
-
-export const fetchAdminProjectEditorState = createServerFn({ method: 'GET' })
-  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
-  .handler(async ({ data }): Promise<{
-    configured: boolean
-    authenticated: boolean
-    adminEmail: string | null
-    project: ProjectWithRelations | null
-    categories: Category[]
-  }> => {
-    if (!isSupabaseConfigured()) {
-      return {
-        configured: false,
-        authenticated: false,
-        adminEmail: null,
-        project: null,
-        categories: [],
-      }
-    }
-    const supabase = createSupabaseServerClient()
-    const session = await getCurrentAdminSession(supabase)
-    if (!session) {
-      return {
-        configured: true,
-        authenticated: false,
-        adminEmail: null,
-        project: null,
-        categories: [],
-      }
-    }
-
-    const [project, categories] = await Promise.all([
-      getProjectById(supabase, data.id),
-      listAllCategories(supabase),
-    ])
-
-    return {
-      configured: true,
-      authenticated: true,
-      adminEmail: session.profile.email,
-      project,
-      categories,
-    }
-  })
-
-export const adminSignInFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => adminSignInSchema.parse(input))
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    const session = await signInAdmin(supabase, data)
+export async function adminSignInFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = adminSignInSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const session = await signInAdmin(supabase, parsed)
+    revalidateAllRoutes()
     return { email: session.profile.email, role: session.profile.role }
   })
+}
 
-export const adminSignOutFn = createServerFn({ method: 'POST' }).handler(
-  async () => {
+export async function adminSignOutFn() {
+  return runAction(async () => {
     if (!isSupabaseConfigured()) return { ok: true }
-    const supabase = createSupabaseServerClient()
+    const supabase = await createSupabaseServerClient()
     await signOutAdmin(supabase)
+    revalidateAllRoutes()
     return { ok: true }
-  },
-)
+  })
+}
 
-export const adminCreateCategoryFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => createCategorySchema.parse(input))
-  .handler(async ({ data }): Promise<Category> => {
-    const supabase = createSupabaseServerClient()
-    const created = await createCategory(supabase, data)
+export async function adminCreateCategoryFn(input: {
+  data: unknown
+}): Promise<ActionResult<Category>> {
+  return runAction(async () => {
+    const parsed = createCategorySchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const created = await createCategory(supabase, parsed)
     await logAdminActivity(supabase, {
       action: 'category.created',
       entityType: 'category',
       entityId: created.id,
       entityLabel: created.name,
     })
+    revalidateAllRoutes()
     return created
   })
+}
 
-export const adminUpdateCategoryFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z.object({ id: z.string().uuid(), data: updateCategorySchema }).parse(input),
-  )
-  .handler(async ({ data }): Promise<Category> => {
-    const supabase = createSupabaseServerClient()
-    const updated = await updateCategory(supabase, data.id, data.data)
+export async function adminUpdateCategoryFn(input: {
+  data: unknown
+}): Promise<ActionResult<Category>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), data: updateCategorySchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateCategory(supabase, parsed.id, parsed.data)
     await logAdminActivity(supabase, {
       action: 'category.updated',
       entityType: 'category',
       entityId: updated.id,
       entityLabel: updated.name,
     })
+    revalidateAllRoutes()
     return updated
   })
+}
 
-export const adminReorderCategoriesFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => reorderIdsSchema.parse(input))
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await reorderCategories(supabase, data)
+export async function adminReorderCategoriesFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = reorderIdsSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await reorderCategories(supabase, parsed)
     await logAdminActivity(supabase, {
       action: 'category.reordered',
       entityType: 'category',
-      entityLabel: `${data.length} categories`,
+      entityLabel: `${parsed.length} categories`,
     })
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminDeleteCategoryFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z
+export async function adminDeleteCategoryFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = z
       .object({
         id: z.string().uuid(),
         detachProjects: z.boolean().optional(),
         label: z.string().optional(),
       })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await deleteCategory(supabase, data.id, {
-      detachProjects: data.detachProjects,
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await deleteCategory(supabase, parsed.id, {
+      detachProjects: parsed.detachProjects,
     })
     await logAdminActivity(supabase, {
       action: 'category.deleted',
       entityType: 'category',
-      entityId: data.id,
-      entityLabel: data.label ?? data.id,
+      entityId: parsed.id,
+      entityLabel: parsed.label ?? parsed.id,
     })
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminCreateProjectFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => createProjectSchema.parse(input))
-  .handler(async ({ data }): Promise<Project> => {
-    const supabase = createSupabaseServerClient()
-    const created = await createProject(supabase, data)
+export async function adminCreateProjectFn(input: {
+  data: unknown
+}): Promise<ActionResult<Project>> {
+  return runAction(async () => {
+    const parsed = createProjectSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const created = await createProject(supabase, parsed)
     await logAdminActivity(supabase, {
       action:
         created.status === 'published'
@@ -516,20 +567,24 @@ export const adminCreateProjectFn = createServerFn({ method: 'POST' })
       entityId: created.id,
       entityLabel: created.title,
     })
+    revalidateAllRoutes()
     return created
   })
+}
 
-export const adminUpdateProjectFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z.object({ id: z.string().uuid(), data: updateProjectSchema }).parse(input),
-  )
-  .handler(async ({ data }): Promise<Project> => {
-    const supabase = createSupabaseServerClient()
-    const updated = await updateProject(supabase, data.id, data.data)
+export async function adminUpdateProjectFn(input: {
+  data: unknown
+}): Promise<ActionResult<Project>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), data: updateProjectSchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateProject(supabase, parsed.id, parsed.data)
     const action =
-      data.data.status === 'published'
+      parsed.data.status === 'published'
         ? 'project.published'
-        : data.data.status === 'draft'
+        : parsed.data.status === 'draft'
           ? 'project.unpublished'
           : 'project.updated'
 
@@ -539,121 +594,142 @@ export const adminUpdateProjectFn = createServerFn({ method: 'POST' })
       entityId: updated.id,
       entityLabel: updated.title,
     })
+    revalidateAllRoutes()
     return updated
   })
+}
 
-export const adminReorderProjectsFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => reorderIdsSchema.parse(input))
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await reorderProjects(supabase, data)
+export async function adminReorderProjectsFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = reorderIdsSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await reorderProjects(supabase, parsed)
     await logAdminActivity(supabase, {
       action: 'project.reordered',
       entityType: 'project',
-      entityLabel: `${data.length} projects`,
+      entityLabel: `${parsed.length} projects`,
     })
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminDeleteProjectFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z.object({ id: z.string().uuid(), label: z.string().optional() }).parse(input),
-  )
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await deleteProject(supabase, data.id)
+export async function adminDeleteProjectFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), label: z.string().optional() })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await deleteProject(supabase, parsed.id)
     await logAdminActivity(supabase, {
       action: 'project.deleted',
       entityType: 'project',
-      entityId: data.id,
-      entityLabel: data.label ?? data.id,
+      entityId: parsed.id,
+      entityLabel: parsed.label ?? parsed.id,
     })
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminPreviewVideoEmbedFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z
+export async function adminPreviewVideoEmbedFn(input: {
+  data: unknown
+}): Promise<ActionResult<ParsedVideoEmbed>> {
+  return runAction(async () => {
+    const parsed = z
       .object({
-        url: z.string().url(),
-        thumbnailUrl: z.string().url().nullable().optional(),
+        url: safeHttpUrlSchema,
+        thumbnailUrl: safeHttpUrlSchema.nullable().optional(),
       })
-      .parse(input),
-  )
-  .handler(async ({ data }): Promise<ParsedVideoEmbed> => {
-    const supabase = createSupabaseServerClient()
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
     await requireAdmin(supabase)
-    return parseVideoEmbedUrl(data.url, data.thumbnailUrl ?? null)
+    return parseVideoEmbedUrl(parsed.url, parsed.thumbnailUrl ?? null)
   })
+}
 
-export const adminAddVideoEmbedFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => createVideoMediaSchema.parse(input))
-  .handler(async ({ data }): Promise<ProjectMedia> => {
-    const supabase = createSupabaseServerClient()
-    const created = await addProjectVideoEmbed(supabase, data)
+export async function adminAddVideoEmbedFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const parsed = createVideoMediaSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const created = await addProjectVideoEmbed(supabase, parsed)
     await logAdminActivity(supabase, {
       action: 'media.video_added',
       entityType: 'media',
       entityId: created.id,
       entityLabel: created.embed_provider ?? 'video',
     })
+    revalidateAllRoutes()
     return created
   })
+}
 
-export const adminUpdateMediaFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z.object({ id: z.string().uuid(), data: updateMediaSchema }).parse(input),
-  )
-  .handler(async ({ data }): Promise<ProjectMedia> => {
-    const supabase = createSupabaseServerClient()
-    const updated = await updateProjectMedia(supabase, data.id, data.data)
+export async function adminUpdateMediaFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), data: updateMediaSchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateProjectMedia(supabase, parsed.id, parsed.data)
     await logAdminActivity(supabase, {
       action: 'media.updated',
       entityType: 'media',
       entityId: updated.id,
       entityLabel: updated.caption || updated.media_role,
     })
+    revalidateAllRoutes()
     return updated
   })
+}
 
-export const adminReorderMediaFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z
+export async function adminReorderMediaFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = z
       .object({ projectId: z.string().uuid(), orderedIds: reorderIdsSchema })
-      .parse(input),
-  )
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await reorderProjectMedia(supabase, data.projectId, data.orderedIds)
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await reorderProjectMedia(supabase, parsed.projectId, parsed.orderedIds)
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminDeleteMediaFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) =>
-    z.object({ id: z.string().uuid(), label: z.string().optional() }).parse(input),
-  )
-  .handler(async ({ data }) => {
-    const supabase = createSupabaseServerClient()
-    await deleteProjectMedia(supabase, data.id)
+export async function adminDeleteMediaFn(input: { data: unknown }) {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), label: z.string().optional() })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await deleteProjectMedia(supabase, parsed.id)
     await logAdminActivity(supabase, {
       action: 'media.deleted',
       entityType: 'media',
-      entityId: data.id,
-      entityLabel: data.label ?? data.id,
+      entityId: parsed.id,
+      entityLabel: parsed.label ?? parsed.id,
     })
+    revalidateAllRoutes()
     return { ok: true }
   })
+}
 
-export const adminUpdateSiteSettingsFn = createServerFn({ method: 'POST' })
-  .validator((input: unknown) => updateSiteSettingsSchema.parse(input))
-  .handler(async ({ data }): Promise<SiteSettings> => {
-    const supabase = createSupabaseServerClient()
-    const updated = await updateSiteSettings(supabase, data)
+export async function adminUpdateSiteSettingsFn(input: {
+  data: unknown
+}): Promise<ActionResult<SiteSettings>> {
+  return runAction(async () => {
+    const parsed = updateSiteSettingsSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateSiteSettings(supabase, parsed)
     await logAdminActivity(supabase, {
       action: 'settings.updated',
       entityType: 'settings',
       entityId: 'default',
       entityLabel: updated.brand_name,
     })
+    revalidateAllRoutes()
     return updated
   })
+}

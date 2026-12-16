@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import { VideoEmbedPlayer } from './VideoEmbedPlayer'
 import type { ProjectMediaWithProject } from '@/lib/services/media.service'
@@ -28,8 +28,7 @@ export function VideoShowcaseCard({ video }: VideoShowcaseCardProps) {
             {video.category && <span>{video.category.name}</span>}
             {video.project && (
               <Link
-                to="/portfolio/$slug"
-                params={{ slug: video.project.slug }}
+                href={`/portfolio/${video.project.slug}`}
                 className="inline-flex items-center gap-0.5 font-medium text-[#0a0b0d] hover:text-[#00a854]"
               >
                 <span>{video.project.title}</span>

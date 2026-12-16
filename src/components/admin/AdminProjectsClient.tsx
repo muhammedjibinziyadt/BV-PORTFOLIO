@@ -1,4 +1,7 @@
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
   ArrowDown,
   ArrowUp,
@@ -21,27 +24,24 @@ import {
   type ToastMessage,
 } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
+import { unwrapAction } from '@/lib/server/actionClient'
 import {
   adminCreateProjectFn,
   adminDeleteProjectFn,
   adminReorderProjectsFn,
   adminUpdateProjectFn,
-  fetchAdminDashboardState,
+  type AdminProjectsState,
 } from '@/lib/server/admin.functions'
 import type { ProjectStatus, ProjectWithRelations } from '@/types/database'
 import { slugify } from '@/utils/slug'
 
-export const Route = createFileRoute('/admin/projects/')({
-  loader: () => fetchAdminDashboardState(),
-  head: () => ({
-    meta: [{ title: 'Projects — Betroverse Admin' }, { name: 'robots', content: 'noindex, nofollow' }],
-  }),
-  component: AdminProjectsPage,
-})
-
 const PAGE_SIZE = 8
 
-function AdminProjectsPage() {
+export function AdminProjectsClient({
+  initialData,
+}: {
+  initialData: AdminProjectsState
+}) {
   const {
     configured,
     authenticated,
@@ -49,7 +49,7 @@ function AdminProjectsPage() {
     adminRole,
     projects,
     categories,
-  } = Route.useLoaderData()
+  } = initialData
   const router = useRouter()
 
   const [showCreate, setShowCreate] = useState(false)
@@ -124,19 +124,21 @@ function AdminProjectsPage() {
     e.preventDefault()
     setBusyId('create')
     try {
-      const created = await adminCreateProjectFn({
-        data: {
-          title,
-          slug: slug.trim() || undefined,
-          client_name: clientName.trim() || null,
-          category_id: categoryId || null,
-          project_type: projectType.trim() || null,
-          description: description.trim() || null,
-          featured: createFeatured,
-          display_order: projects.length,
-          status: createStatus,
-        },
-      })
+      const created = await unwrapAction(
+        adminCreateProjectFn({
+          data: {
+            title,
+            slug: slug.trim() || undefined,
+            client_name: clientName.trim() || null,
+            category_id: categoryId || null,
+            project_type: projectType.trim() || null,
+            description: description.trim() || null,
+            featured: createFeatured,
+            display_order: projects.length,
+            status: createStatus,
+          },
+        }),
+      )
       notify('success', `Project "${created.title}" created.`)
       setTitle('')
       setSlug('')
@@ -148,10 +150,7 @@ function AdminProjectsPage() {
       setCreateFeatured(false)
       setCreateStatus('draft')
       setShowCreate(false)
-      await router.navigate({
-        to: '/admin/projects/$id',
-        params: { id: created.id },
-      })
+      router.push(`/admin/projects/${created.id}`)
     } catch (err) {
       notify(
         'error',
@@ -172,9 +171,11 @@ function AdminProjectsPage() {
 
     setBusyId(moved.id)
     try {
-      await adminReorderProjectsFn({ data: nextOrder.map((p) => p.id) })
+      await unwrapAction(
+        adminReorderProjectsFn({ data: nextOrder.map((p) => p.id) }),
+      )
       notify('success', 'Project display order updated.')
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -188,16 +189,18 @@ function AdminProjectsPage() {
   const handleToggleFeatured = async (project: ProjectWithRelations) => {
     setBusyId(project.id)
     try {
-      await adminUpdateProjectFn({
-        data: { id: project.id, data: { featured: !project.featured } },
-      })
+      await unwrapAction(
+        adminUpdateProjectFn({
+          data: { id: project.id, data: { featured: !project.featured } },
+        }),
+      )
       notify(
         'success',
         project.featured
           ? `Removed "${project.title}" from featured.`
           : `Marked "${project.title}" as featured.`,
       )
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -213,16 +216,18 @@ function AdminProjectsPage() {
       project.status === 'published' ? 'draft' : 'published'
     setBusyId(project.id)
     try {
-      await adminUpdateProjectFn({
-        data: { id: project.id, data: { status: nextStatus } },
-      })
+      await unwrapAction(
+        adminUpdateProjectFn({
+          data: { id: project.id, data: { status: nextStatus } },
+        }),
+      )
       notify(
         'success',
         nextStatus === 'published'
           ? `Published "${project.title}" to public showcase.`
           : `Unpublished "${project.title}" (saved as draft).`,
       )
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -237,12 +242,14 @@ function AdminProjectsPage() {
     if (!deleteTarget) return
     setBusyId(deleteTarget.id)
     try {
-      await adminDeleteProjectFn({
-        data: { id: deleteTarget.id, label: deleteTarget.title },
-      })
+      await unwrapAction(
+        adminDeleteProjectFn({
+          data: { id: deleteTarget.id, label: deleteTarget.title },
+        }),
+      )
       notify('success', `Deleted "${deleteTarget.title}".`)
       setDeleteTarget(null)
-      await router.invalidate()
+      router.refresh()
     } catch (err) {
       notify(
         'error',
@@ -586,9 +593,7 @@ function AdminProjectsPage() {
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <Link
-                            to="/portfolio/$slug"
-                            params={{ slug: project.slug }}
-                            search={{ preview: true }}
+                            href={`/portfolio/${project.slug}?preview=true`}
                             className="rounded-lg border border-white/10 p-1.5 text-neutral-300 hover:bg-white/10"
                             title="Preview Project"
                           >
@@ -599,8 +604,7 @@ function AdminProjectsPage() {
                             )}
                           </Link>
                           <Link
-                            to="/admin/projects/$id"
-                            params={{ id: project.id }}
+                            href={`/admin/projects/${project.id}`}
                             className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 font-medium text-white hover:bg-white/15"
                           >
                             <Pencil className="h-3 w-3" />

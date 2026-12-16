@@ -1,4 +1,7 @@
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+'use client'
+
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   ExternalLink,
   Film,
@@ -13,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { unwrapAction } from '@/lib/server/actionClient'
 import { adminSignOutFn } from '@/lib/server/admin.functions'
 import { cn } from '@/utils/cn'
 
@@ -24,17 +28,17 @@ interface AdminShellProps {
 }
 
 const ADMIN_NAV = [
-  { label: 'Overview', to: '/admin' as const, exact: true, icon: LayoutDashboard },
+  { label: 'Overview', to: '/admin', exact: true, icon: LayoutDashboard },
   {
     label: 'Projects',
-    to: '/admin/projects' as const,
+    to: '/admin/projects',
     exact: false,
     icon: FolderKanban,
   },
-  { label: 'Videos', to: '/admin/videos' as const, exact: false, icon: Film },
-  { label: 'Media Library', to: '/admin/media' as const, exact: false, icon: Images },
-  { label: 'Categories', to: '/admin/categories' as const, exact: false, icon: Tags },
-  { label: 'Site Content', to: '/admin/settings' as const, exact: false, icon: Settings },
+  { label: 'Videos', to: '/admin/videos', exact: false, icon: Film },
+  { label: 'Media Library', to: '/admin/media', exact: false, icon: Images },
+  { label: 'Categories', to: '/admin/categories', exact: false, icon: Tags },
+  { label: 'Site Content', to: '/admin/settings', exact: false, icon: Settings },
 ]
 
 export function AdminShell({
@@ -43,13 +47,14 @@ export function AdminShell({
   configured,
   children,
 }: AdminShellProps) {
-  const navigate = useNavigate()
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const router = useRouter()
+  const pathname = usePathname() || '/admin'
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const handleSignOut = async () => {
-    await adminSignOutFn()
-    await navigate({ to: '/admin/login' })
+    await unwrapAction(adminSignOutFn()).catch(() => undefined)
+    router.push('/admin/login')
+    router.refresh()
   }
 
   return (
@@ -58,7 +63,7 @@ export function AdminShell({
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-6">
             <Link
-              to="/admin"
+              href="/admin"
               className="flex items-center gap-2 text-sm font-semibold text-white"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#00d26a] text-[#0a0b0d]">
@@ -76,7 +81,7 @@ export function AdminShell({
                 return (
                   <Link
                     key={item.to}
-                    to={item.to}
+                    href={item.to}
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
                       active
@@ -104,7 +109,7 @@ export function AdminShell({
               </div>
             )}
             <Link
-              to="/"
+              href="/"
               className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-white/10"
             >
               <span>Public Site</span>
@@ -143,7 +148,7 @@ export function AdminShell({
                 return (
                   <Link
                     key={item.to}
-                    to={item.to}
+                    href={item.to}
                     onClick={() => setMobileNavOpen(false)}
                     className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
                   >
@@ -171,14 +176,14 @@ export function AdminShell({
         <div className="border-b border-amber-500/25 bg-amber-500/10 px-4 py-3 text-center text-xs text-amber-200">
           Supabase environment variables are not configured. Copy{' '}
           <code className="rounded bg-black/30 px-1.5 py-0.5">.env.example</code>{' '}
-          to <code className="rounded bg-black/30 px-1.5 py-0.5">.env</code>{' '}
+          to <code className="rounded bg-black/30 px-1.5 py-0.5">.env.local</code>{' '}
           with{' '}
           <code className="rounded bg-black/30 px-1.5 py-0.5">
-            VITE_SUPABASE_URL
+            NEXT_PUBLIC_SUPABASE_URL
           </code>{' '}
           and{' '}
           <code className="rounded bg-black/30 px-1.5 py-0.5">
-            VITE_SUPABASE_ANON_KEY
+            NEXT_PUBLIC_SUPABASE_ANON_KEY
           </code>
           .
         </div>

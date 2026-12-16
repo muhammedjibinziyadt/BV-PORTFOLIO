@@ -1,3 +1,5 @@
+'use client'
+
 import { ArrowUpRight, Film, Loader2, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { loadAndProcessInstagramEmbed } from '@/lib/media/instagramScript'

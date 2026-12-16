@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { slugSchema } from './category'
 import { safeHttpUrlSchema } from './url'
 
+export const PORTFOLIO_PAGE_SIZE = 9
+
 export const projectStatusSchema = z.enum(['draft', 'published', 'archived'])
 
 export const portfolioMediaFilterSchema = z.enum([
