@@ -1,0 +1,404 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type CategoryStatus = 'active' | 'inactive'
+export type ProjectStatus = 'draft' | 'published' | 'archived'
+export type MediaType = 'image' | 'video'
+export type MediaRole = 'poster' | 'branding' | 'gallery' | 'thumbnail'
+export type EmbedProvider =
+  | 'instagram_reel'
+  | 'instagram_post'
+  | 'youtube'
+  | 'youtube_short'
+  | 'vimeo'
+export type MediaPublishStatus = 'draft' | 'published'
+export type AdminRole = 'admin' | 'super_admin'
+export type ActivityEntityType = 'project' | 'category' | 'media' | 'settings'
+
+export interface SocialLinkItem {
+  label: string
+  url: string
+}
+
+export type Database = {
+  public: {
+    Tables: {
+      admin_profiles: {
+        Row: {
+          id: string
+          user_id: string
+          email: string
+          role: AdminRole
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          email: string
+          role?: AdminRole
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          email?: string
+          role?: AdminRole
+          created_at?: string
+        }
+        Relationships: []
+      }
+      admin_activity_logs: {
+        Row: {
+          id: string
+          actor_user_id: string | null
+          actor_email: string | null
+          action: string
+          entity_type: ActivityEntityType
+          entity_id: string | null
+          entity_label: string
+          metadata: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          actor_user_id?: string | null
+          actor_email?: string | null
+          action: string
+          entity_type: ActivityEntityType
+          entity_id?: string | null
+          entity_label: string
+          metadata?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          actor_user_id?: string | null
+          actor_email?: string | null
+          action?: string
+          entity_type?: ActivityEntityType
+          entity_id?: string | null
+          entity_label?: string
+          metadata?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
+      site_settings: {
+        Row: {
+          id: string
+          site_title: string
+          brand_name: string
+          tagline: string
+          hero_badge: string
+          hero_headline_primary: string
+          hero_headline_secondary: string
+          hero_description: string
+          agency_intro_heading: string
+          agency_description: string
+          contact_heading: string
+          contact_description: string
+          contact_email: string
+          contact_phone: string | null
+          contact_location: string | null
+          social_links: Json
+          marquee_items: Json
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          site_title?: string
+          brand_name?: string
+          tagline?: string
+          hero_badge?: string
+          hero_headline_primary?: string
+          hero_headline_secondary?: string
+          hero_description?: string
+          agency_intro_heading?: string
+          agency_description?: string
+          contact_heading?: string
+          contact_description?: string
+          contact_email?: string
+          contact_phone?: string | null
+          contact_location?: string | null
+          social_links?: Json
+          marquee_items?: Json
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          site_title?: string
+          brand_name?: string
+          tagline?: string
+          hero_badge?: string
+          hero_headline_primary?: string
+          hero_headline_secondary?: string
+          hero_description?: string
+          agency_intro_heading?: string
+          agency_description?: string
+          contact_heading?: string
+          contact_description?: string
+          contact_email?: string
+          contact_phone?: string | null
+          contact_location?: string | null
+          social_links?: Json
+          marquee_items?: Json
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      categories: {
+        Row: {
+          id: string
+          name: string
+          slug: string
+          description: string | null
+          display_order: number
+          status: CategoryStatus
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          slug: string
+          description?: string | null
+          display_order?: number
+          status?: CategoryStatus
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          slug?: string
+          description?: string | null
+          display_order?: number
+          status?: CategoryStatus
+          created_at?: string
+        }
+        Relationships: []
+      }
+      projects: {
+        Row: {
+          id: string
+          title: string
+          slug: string
+          description: string | null
+          client_name: string | null
+          category_id: string | null
+          project_type: string | null
+          thumbnail_url: string | null
+          seo_title: string | null
+          seo_description: string | null
+          og_image_url: string | null
+          featured: boolean
+          display_order: number
+          status: ProjectStatus
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          slug: string
+          description?: string | null
+          client_name?: string | null
+          category_id?: string | null
+          project_type?: string | null
+          thumbnail_url?: string | null
+          seo_title?: string | null
+          seo_description?: string | null
+          og_image_url?: string | null
+          featured?: boolean
+          display_order?: number
+          status?: ProjectStatus
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          slug?: string
+          description?: string | null
+          client_name?: string | null
+          category_id?: string | null
+          project_type?: string | null
+          thumbnail_url?: string | null
+          seo_title?: string | null
+          seo_description?: string | null
+          og_image_url?: string | null
+          featured?: boolean
+          display_order?: number
+          status?: ProjectStatus
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'projects_category_id_fkey'
+            columns: ['category_id']
+            isOneToOne: false
+            referencedRelation: 'categories'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      project_media: {
+        Row: {
+          id: string
+          project_id: string
+          media_type: MediaType
+          media_role: MediaRole
+          media_url: string
+          original_url: string | null
+          embed_url: string | null
+          thumbnail_url: string | null
+          embed_provider: EmbedProvider | null
+          title: string | null
+          description: string | null
+          category_id: string | null
+          featured: boolean
+          status: MediaPublishStatus
+          display_order: number
+          storage_path: string | null
+          mime_type: string | null
+          file_size: number | null
+          width: number | null
+          height: number | null
+          alt_text: string | null
+          caption: string | null
+          embed_id: string | null
+          metadata: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          media_type: MediaType
+          media_role?: MediaRole
+          media_url: string
+          original_url?: string | null
+          embed_url?: string | null
+          thumbnail_url?: string | null
+          embed_provider?: EmbedProvider | null
+          title?: string | null
+          description?: string | null
+          category_id?: string | null
+          featured?: boolean
+          status?: MediaPublishStatus
+          display_order?: number
+          storage_path?: string | null
+          mime_type?: string | null
+          file_size?: number | null
+          width?: number | null
+          height?: number | null
+          alt_text?: string | null
+          caption?: string | null
+          embed_id?: string | null
+          metadata?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          media_type?: MediaType
+          media_role?: MediaRole
+          media_url?: string
+          original_url?: string | null
+          embed_url?: string | null
+          thumbnail_url?: string | null
+          embed_provider?: EmbedProvider | null
+          title?: string | null
+          description?: string | null
+          category_id?: string | null
+          featured?: boolean
+          status?: MediaPublishStatus
+          display_order?: number
+          storage_path?: string | null
+          mime_type?: string | null
+          file_size?: number | null
+          width?: number | null
+          height?: number | null
+          alt_text?: string | null
+          caption?: string | null
+          embed_id?: string | null
+          metadata?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'project_media_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'project_media_category_id_fkey'
+            columns: ['category_id']
+            isOneToOne: false
+            referencedRelation: 'categories'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+    }
+    Views: Record<string, never>
+    Functions: {
+      is_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+    }
+    Enums: Record<string, never>
+  }
+}
+
+export type AdminProfile = Database['public']['Tables']['admin_profiles']['Row']
+export type AdminActivityLog =
+  Database['public']['Tables']['admin_activity_logs']['Row']
+
+export type SiteSettingsRow = Database['public']['Tables']['site_settings']['Row']
+export interface SiteSettings {
+  id: string
+  site_title: string
+  brand_name: string
+  tagline: string
+  hero_badge: string
+  hero_headline_primary: string
+  hero_headline_secondary: string
+  hero_description: string
+  agency_intro_heading: string
+  agency_description: string
+  contact_heading: string
+  contact_description: string
+  contact_email: string
+  contact_phone: string | null
+  contact_location: string | null
+  social_links: SocialLinkItem[]
+  marquee_items: string[]
+  updated_at: string
+}
+
+export type Category = Database['public']['Tables']['categories']['Row']
+export type CategoryInsert = Database['public']['Tables']['categories']['Insert']
+export type CategoryUpdate = Database['public']['Tables']['categories']['Update']
+export type CategoryWithProjectCount = Category & { project_count: number }
+
+export type Project = Database['public']['Tables']['projects']['Row']
+export type ProjectInsert = Database['public']['Tables']['projects']['Insert']
+export type ProjectUpdate = Database['public']['Tables']['projects']['Update']
+
+export type ProjectMedia = Database['public']['Tables']['project_media']['Row']
+export type ProjectMediaInsert =
+  Database['public']['Tables']['project_media']['Insert']
+export type ProjectMediaUpdate =
+  Database['public']['Tables']['project_media']['Update']
+
+export type ProjectWithRelations = Project & {
+  category: Category | null
+  media: ProjectMedia[]
+}

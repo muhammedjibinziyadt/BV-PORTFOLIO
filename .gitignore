@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build & Framework Outputs
+dist/
+.output/
+.tanstack/
+.nitro/
+.vercel/
+src/routeTree.gen.ts
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

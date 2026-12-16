@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: #fafafb;
+  --color-surface: #f3f4f6;
+  --color-ink: #0a0b0d;
+  --color-ink-muted: #52525b;
+  --color-betro-green: #00d26a;
+  --color-betro-lime: #b8ff3b;
+  --color-betro-dark: #0a0b0d;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #fafafb;
+    color: #0a0b0d;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    background-color: #fafafb;
+    color: #0a0b0d;
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid #00d26a;
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: #b8ff3b;
+    color: #0a0b0d;
+  }
+}
+
+/* 3D Lanyard Flip Card Utilities (Reference Video 1) */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Subtle Holographic Shimmer Sweep */
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.group:hover .card-shimmer-sweep {
+  animation: shimmer-sweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Gentle Floating Motion for Media Cloud */
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-float-slow {
+  animation: gentle-float 6s ease-in-out infinite;
+}
+
+.animate-float-delayed {
+  animation: gentle-float 7.2s ease-in-out 1.4s infinite;
+}
+
+/* Kinetic Marquee Ticker (Reference Video 2) */
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+  .animate-float-slow,
+  .animate-float-delayed,
+  .animate-marquee {
+    animation: none !important;
+  }
+}
