@@ -25,6 +25,7 @@ export type ActivityEntityType =
   | 'media'
   | 'settings'
   | 'client'
+  | 'hero_video'
 
 export interface SocialLinkItem {
   label: string
@@ -113,6 +114,8 @@ export type Database = {
           contact_location: string | null
           social_links: Json
           marquee_items: Json
+          hero_max_active_videos?: number
+          hero_video_max_size_mb?: number
           updated_at: string
         }
         Insert: {
@@ -133,6 +136,8 @@ export type Database = {
           contact_location?: string | null
           social_links?: Json
           marquee_items?: Json
+          hero_max_active_videos?: number
+          hero_video_max_size_mb?: number
           updated_at?: string
         }
         Update: {
@@ -153,6 +158,8 @@ export type Database = {
           contact_location?: string | null
           social_links?: Json
           marquee_items?: Json
+          hero_max_active_videos?: number
+          hero_video_max_size_mb?: number
           updated_at?: string
         }
         Relationships: []
@@ -442,6 +449,54 @@ export type Database = {
           },
         ]
       }
+      hero_videos: {
+        Row: {
+          id: string
+          title: string
+          video_storage_path: string
+          video_url: string
+          thumbnail_storage_path: string | null
+          thumbnail_url: string | null
+          file_size_bytes: number | null
+          file_hash: string | null
+          mime_type: string
+          display_order: number
+          is_active: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          title: string
+          video_storage_path: string
+          video_url: string
+          thumbnail_storage_path?: string | null
+          thumbnail_url?: string | null
+          file_size_bytes?: number | null
+          file_hash?: string | null
+          mime_type?: string
+          display_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          title?: string
+          video_storage_path?: string
+          video_url?: string
+          thumbnail_storage_path?: string | null
+          thumbnail_url?: string | null
+          file_size_bytes?: number | null
+          file_hash?: string | null
+          mime_type?: string
+          display_order?: number
+          is_active?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -477,8 +532,14 @@ export interface SiteSettings {
   contact_location: string | null
   social_links: SocialLinkItem[]
   marquee_items: string[]
+  hero_max_active_videos?: number
+  hero_video_max_size_mb?: number
   updated_at: string
 }
+
+export type HeroVideo = Database['public']['Tables']['hero_videos']['Row']
+export type HeroVideoInsert = Database['public']['Tables']['hero_videos']['Insert']
+export type HeroVideoUpdate = Database['public']['Tables']['hero_videos']['Update']
 
 export type Category = Database['public']['Tables']['categories']['Row']
 export type CategoryInsert = Database['public']['Tables']['categories']['Insert']

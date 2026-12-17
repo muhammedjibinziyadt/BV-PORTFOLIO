@@ -39,6 +39,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'Motion & Reels',
     'Digital Experiences',
   ],
+  hero_max_active_videos: 5,
+  hero_video_max_size_mb: 25,
   updated_at: new Date(0).toISOString(),
 }
 
@@ -63,6 +65,8 @@ function normalizeSettingsRow(row: SiteSettingsRow | null): SiteSettings {
 
   return {
     ...row,
+    hero_max_active_videos: row.hero_max_active_videos ?? 5,
+    hero_video_max_size_mb: row.hero_video_max_size_mb ?? 25,
     social_links: socialLinks,
     marquee_items:
       marqueeItems.length > 0 ? marqueeItems : DEFAULT_SITE_SETTINGS.marquee_items,

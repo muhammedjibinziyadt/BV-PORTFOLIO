@@ -8,6 +8,7 @@ import type {
   CategoryWithProjectCount,
   Client,
   ClientWithStats,
+  HeroVideo,
   Project,
   ProjectMedia,
   ProjectWithRelations,
@@ -18,20 +19,25 @@ import {
   addProjectVideoEmbed,
   createCategory,
   createClientAdmin,
+  createHeroVideoAdmin,
   createProject,
   DEFAULT_SITE_SETTINGS,
   deleteCategory,
+  deleteHeroVideoAdmin,
   deleteProject,
   deleteProjectMedia,
   ensureClientShowcaseProject,
   getAdminDashboardMetrics,
   getCurrentAdminSession,
+  getHeroVideoSettings,
   getProjectById,
   getSiteSettings,
   isClientSchemaMissingError,
+  isHeroVideoSchemaMissingError,
   listAllCategories,
   listAllCategoriesWithCounts,
   listAllClientsAdmin,
+  listAllHeroVideosAdmin,
   listAllMediaLibrary,
   listAllProjects,
   listClientMediaAdmin,
@@ -39,6 +45,7 @@ import {
   listVideoMediaLibrary,
   logAdminActivity,
   reorderCategories,
+  reorderHeroVideosAdmin,
   reorderProjectMedia,
   reorderProjects,
   requireAdmin,
@@ -46,6 +53,8 @@ import {
   signOutAdmin,
   updateCategory,
   updateClientAdmin,
+  updateHeroVideoAdmin,
+  updateHeroVideoSettingsAdmin,
   updateProject,
   updateProjectMedia,
   updateSiteSettings,
@@ -57,12 +66,15 @@ import {
   adminSignInSchema,
   createCategorySchema,
   createClientSchema,
+  createHeroVideoSchema,
   createProjectSchema,
   createVideoMediaSchema,
+  heroVideoSettingsSchema,
   reorderIdsSchema,
   safeHttpUrlSchema,
   updateCategorySchema,
   updateClientSchema,
+  updateHeroVideoSchema,
   updateMediaSchema,
   updateProjectSchema,
   updateSiteSettingsSchema,
@@ -86,6 +98,18 @@ export interface AdminProjectsState {
   adminRole: string | null
   projects: ProjectWithRelations[]
   categories: Category[]
+}
+
+export interface AdminHeroVideosState {
+  configured: boolean
+  authenticated: boolean
+  adminEmail: string | null
+  adminRole: string | null
+  migrationPending?: boolean
+  schemaError?: string | null
+  videos: HeroVideo[]
+  maxActiveVideos: number
+  maxSizeMb: number
 }
 
 export interface AdminCategoriesState {
@@ -135,6 +159,18 @@ export interface AdminClientsState {
   mediaItems: ProjectMediaWithProject[]
   projects: ProjectWithRelations[]
   categories: Category[]
+}
+
+export interface AdminHeroVideosState {
+  configured: boolean
+  authenticated: boolean
+  adminEmail: string | null
+  adminRole: string | null
+  migrationPending?: boolean
+  schemaError?: string | null
+  videos: HeroVideo[]
+  maxActiveVideos: number
+  maxSizeMb: number
 }
 
 const EMPTY_METRICS: AdminDashboardMetrics = {
@@ -943,6 +979,161 @@ export async function adminAddClientVideoFn(input: {
     })
     revalidateAllRoutes()
     return created
+  })
+}
+
+export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      migrationPending: false,
+      schemaError: null,
+      videos: [],
+      maxActiveVideos: 5,
+      maxSizeMb: 25,
+    }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      migrationPending: false,
+      schemaError: null,
+      videos: [],
+      maxActiveVideos: 5,
+      maxSizeMb: 25,
+    }
+  }
+
+  const settingsRes = await getHeroVideoSettings(supabase)
+
+  try {
+    const videos = await listAllHeroVideosAdmin(supabase)
+    return {
+      configured: true,
+      authenticated: true,
+      adminEmail: session.profile.email,
+      adminRole: session.profile.role,
+      migrationPending: false,
+      schemaError: null,
+      videos,
+      maxActiveVideos: settingsRes.maxActiveVideos,
+      maxSizeMb: settingsRes.maxSizeMb,
+    }
+  } catch (err) {
+    const schemaMissing = isHeroVideoSchemaMissingError(err)
+    return {
+      configured: true,
+      authenticated: true,
+      adminEmail: session.profile.email,
+      adminRole: session.profile.role,
+      migrationPending: schemaMissing,
+      schemaError:
+        err instanceof Error
+          ? err.message
+          : 'Failed to load Hero Videos from Supabase.',
+      videos: [],
+      maxActiveVideos: settingsRes.maxActiveVideos,
+      maxSizeMb: settingsRes.maxSizeMb,
+    }
+  }
+}
+
+export async function adminCreateHeroVideoFn(input: {
+  data: unknown
+}): Promise<ActionResult<HeroVideo>> {
+  return runAction(async () => {
+    const parsed = createHeroVideoSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const created = await createHeroVideoAdmin(supabase, parsed)
+    await logAdminActivity(supabase, {
+      action: 'hero_video.uploaded',
+      entityType: 'hero_video',
+      entityId: created.id,
+      entityLabel: created.title,
+    }).catch(() => undefined)
+    revalidateAllRoutes()
+    return created
+  })
+}
+
+export async function adminUpdateHeroVideoFn(input: {
+  data: unknown
+}): Promise<ActionResult<HeroVideo>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), data: updateHeroVideoSchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateHeroVideoAdmin(supabase, parsed.id, parsed.data)
+    await logAdminActivity(supabase, {
+      action: 'hero_video.updated',
+      entityType: 'hero_video',
+      entityId: updated.id,
+      entityLabel: updated.title,
+    }).catch(() => undefined)
+    revalidateAllRoutes()
+    return updated
+  })
+}
+
+export async function adminReorderHeroVideosFn(input: {
+  data: unknown
+}): Promise<ActionResult<{ ok: true }>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ orderedIds: reorderIdsSchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await reorderHeroVideosAdmin(supabase, parsed.orderedIds)
+    revalidateAllRoutes()
+    return { ok: true }
+  })
+}
+
+export async function adminDeleteHeroVideoFn(input: {
+  data: unknown
+}): Promise<ActionResult<{ ok: true }>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), label: z.string().optional() })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    await deleteHeroVideoAdmin(supabase, parsed.id)
+    await logAdminActivity(supabase, {
+      action: 'hero_video.deleted',
+      entityType: 'hero_video',
+      entityId: parsed.id,
+      entityLabel: parsed.label ?? parsed.id,
+    }).catch(() => undefined)
+    revalidateAllRoutes()
+    return { ok: true }
+  })
+}
+
+export async function adminUpdateHeroVideoSettingsFn(input: {
+  data: unknown
+}): Promise<ActionResult<{ maxActiveVideos: number; maxSizeMb: number }>> {
+  return runAction(async () => {
+    const parsed = heroVideoSettingsSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateHeroVideoSettingsAdmin(supabase, parsed)
+    await logAdminActivity(supabase, {
+      action: 'hero_video.settings_updated',
+      entityType: 'settings',
+      entityId: 'default',
+      entityLabel: `Max ${updated.maxActiveVideos} videos / ${updated.maxSizeMb} MB`,
+    }).catch(() => undefined)
+    revalidateAllRoutes()
+    return updated
   })
 }
 

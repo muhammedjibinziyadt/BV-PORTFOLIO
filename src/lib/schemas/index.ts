@@ -1,6 +1,7 @@
 export * from './auth'
 export * from './category'
 export * from './client'
+export * from './heroVideo'
 export * from './project'
 export * from './media'
 export * from './settings'

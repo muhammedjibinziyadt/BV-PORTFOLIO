@@ -3,8 +3,8 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Film, Layers, Sparkles } from 'lucide-react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
-import { FannedProjectDeck } from '@/components/portfolio/FannedProjectDeck'
 import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
+import { HeroVideoShowcase } from '@/components/portfolio/HeroVideoShowcase'
 import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import { Reveal } from '@/components/portfolio/Reveal'
@@ -53,9 +53,18 @@ export default async function HomePage() {
     featuredProjects,
     projects,
     showcaseVideos,
+    heroVideos,
   } = await fetchShowcaseHomeData()
 
   const heroProjects = featuredProjects.length > 0 ? featuredProjects : projects
+  const leftPillLabel =
+    heroProjects[0]?.category?.slug
+      ? `@${heroProjects[0].category.slug}`
+      : '@betroverse'
+  const rightPillLabel =
+    heroProjects[heroProjects.length - 1]?.project_type
+      ? `@${heroProjects[heroProjects.length - 1].project_type}`
+      : '@creative-direction'
   const selectedWorks = projects.slice(0, 4)
   const firstVideoMedia =
     showcaseVideos[0] ??
@@ -90,8 +99,12 @@ export default async function HomePage() {
               </span>
             </h1>
 
-            {/* Signature Fanned Project Deck */}
-            <FannedProjectDeck projects={heroProjects} />
+            {/* Hero Video Showcase (Replaced Stacked Client Card Visual) */}
+            <HeroVideoShowcase
+              videos={heroVideos}
+              leftPillLabel={leftPillLabel}
+              rightPillLabel={rightPillLabel}
+            />
 
             <p className="mx-auto mt-10 max-w-md text-sm leading-relaxed text-[#6b7280] sm:text-[15px]">
               {siteSettings.hero_description}

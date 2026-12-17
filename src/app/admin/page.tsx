@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowUpRight,
   CheckCircle2,
+  Clapperboard,
   FileEdit,
   FolderKanban,
   Images,
@@ -95,8 +96,15 @@ export default async function AdminOverviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/admin/clients"
+            href="/admin/hero-videos"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#00d26a] px-4 py-2 text-xs font-semibold text-[#0a0b0d]"
+          >
+            <Clapperboard className="h-3.5 w-3.5" />
+            <span>Hero Video Manager</span>
+          </Link>
+          <Link
+            href="/admin/clients"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
           >
             <Users className="h-3.5 w-3.5" />
             <span>Client Works</span>

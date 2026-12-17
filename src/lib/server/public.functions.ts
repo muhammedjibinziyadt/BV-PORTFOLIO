@@ -4,6 +4,7 @@ import type {
   Category,
   Client,
   ClientWithStats,
+  HeroVideo,
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
@@ -16,6 +17,7 @@ import {
   getPublishedProjectBySlug,
   getSiteSettings,
   listActiveCategories,
+  listActiveHeroVideosPublic,
   listFeaturedClientVideos,
   listFeaturedProjects,
   listPublicClientsWithStats,
@@ -34,6 +36,7 @@ export interface ShowcaseHomeData {
   featuredProjects: ProjectWithRelations[]
   projects: ProjectWithRelations[]
   showcaseVideos: ProjectMediaWithProject[]
+  heroVideos: HeroVideo[]
 }
 
 export interface PortfolioPageData {
@@ -192,19 +195,21 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects: [],
       projects: [],
       showcaseVideos: [],
+      heroVideos: [],
     }
   }
 
   try {
     const supabase = await createSupabaseServerClient()
+    const siteSettings = await getSiteSettings(supabase)
+    const maxHeroActive = siteSettings.hero_max_active_videos ?? 5
     const [
-      siteSettings,
       categories,
       featuredProjects,
       projects,
       showcaseVideos,
+      heroVideos,
     ] = await Promise.all([
-      getSiteSettings(supabase),
       listActiveCategories(supabase),
       listFeaturedProjects(supabase, 6),
       listPublishedProjects(supabase, {
@@ -214,6 +219,7 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
         offset: 0,
       }),
       listPublishedShowcaseVideos(supabase, 15),
+      listActiveHeroVideosPublic(supabase, maxHeroActive),
     ])
 
     return {
@@ -223,6 +229,7 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects,
       projects,
       showcaseVideos,
+      heroVideos,
     }
   } catch {
     return {
@@ -232,6 +239,7 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects: [],
       projects: [],
       showcaseVideos: [],
+      heroVideos: [],
     }
   }
 }

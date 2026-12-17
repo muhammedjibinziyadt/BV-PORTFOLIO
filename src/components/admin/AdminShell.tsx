@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+  Clapperboard,
   ExternalLink,
   Film,
   FolderKanban,
@@ -30,6 +31,12 @@ interface AdminShellProps {
 
 const ADMIN_NAV = [
   { label: 'Overview', to: '/admin', exact: true, icon: LayoutDashboard },
+  {
+    label: 'Hero Video Manager',
+    to: '/admin/hero-videos',
+    exact: false,
+    icon: Clapperboard,
+  },
   { label: 'Client Works', to: '/admin/clients', exact: false, icon: Users },
   {
     label: 'Projects',
