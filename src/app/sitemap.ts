@@ -1,6 +1,10 @@
 import type { MetadataRoute } from 'next'
 import { getSiteBaseUrl } from '@/lib/seo/metadata'
-import { listActiveCategories, listPublishedProjects } from '@/lib/services'
+import {
+  listActiveCategories,
+  listPublicClientsWithStats,
+  listPublishedProjects,
+} from '@/lib/services'
 import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase'
 
 export const dynamic = 'force-dynamic'
@@ -18,19 +22,34 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'daily',
       priority: 0.9,
     },
+    {
+      url: `${baseUrl}/clients`,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
   ]
 
   if (isSupabaseConfigured()) {
     try {
       const supabase = await createSupabaseServerClient()
-      const [projects, categories] = await Promise.all([
+      const [projects, categories, clients] = await Promise.all([
         listPublishedProjects(supabase, {
           sort: 'latest',
           limit: 100,
           offset: 0,
         }),
         listActiveCategories(supabase),
+        listPublicClientsWithStats(supabase),
       ])
+
+      for (const client of clients) {
+        entries.push({
+          url: `${baseUrl}/clients/${encodeURIComponent(client.slug)}`,
+          lastModified: new Date(client.updated_at || client.created_at),
+          changeFrequency: 'weekly',
+          priority: 0.8,
+        })
+      }
 
       for (const cat of categories) {
         entries.push({

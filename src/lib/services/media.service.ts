@@ -21,6 +21,7 @@ import { mapSupabaseError, ServiceError } from './errors'
 export type ProjectMediaWithProject = ProjectMedia & {
   project: { id: string; title: string; slug: string; status?: string } | null
   category?: Category | null
+  client?: { id: string; name: string; slug: string; logo_url: string | null } | null
 }
 
 export async function listProjectMedia(
@@ -112,9 +113,10 @@ export async function listPublishedShowcaseVideos(
 ): Promise<ProjectMediaWithProject[]> {
   const { data, error } = await supabase
     .from('project_media')
-    .select('*, projects!inner(id, title, slug, status), categories(*)')
+    .select('*, projects!inner(id, title, slug, status), categories(*), clients(id, name, slug, logo_url)')
     .eq('media_type', 'video')
     .eq('status', 'published')
+    .eq('show_in_portfolio', true)
     .eq('projects.status', 'published')
     .order('featured', { ascending: false })
     .order('display_order', { ascending: true })
@@ -128,14 +130,16 @@ export async function listPublishedShowcaseVideos(
   type JoinedRow = ProjectMedia & {
     projects: { id: string; title: string; slug: string; status: string } | null
     categories: Category | null
+    clients: { id: string; name: string; slug: string; logo_url: string | null } | null
   }
 
   return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, ...media } = row
+    const { projects, categories, clients, ...media } = row
     return {
       ...media,
       project: projects ?? null,
       category: categories ?? null,
+      client: clients ?? null,
     }
   })
 }
@@ -160,10 +164,17 @@ export async function addProjectImageMedia(
     .from('project_media')
     .insert({
       project_id: d.project_id,
+      client_id: d.client_id ?? null,
       media_type: 'image',
       media_role: d.media_role,
       media_url: d.media_url,
       thumbnail_url: d.thumbnail_url ?? d.media_url,
+      title: sanitizeTextMetadata(d.title),
+      description: sanitizeTextMetadata(d.description),
+      category_id: d.category_id ?? null,
+      show_in_portfolio: d.show_in_portfolio,
+      show_in_client_showcase: d.show_in_client_showcase,
+      status: d.status,
       embed_provider: null,
       storage_path: d.storage_path ?? null,
       mime_type: d.mime_type ?? null,
@@ -189,8 +200,15 @@ export async function uploadAndAttachProjectImage(
   supabase: SupabaseClient<Database>,
   params: {
     projectId: string
+    clientId?: string | null
     file: File
     mediaRole?: MediaRole
+    title?: string | null
+    description?: string | null
+    categoryId?: string | null
+    showInPortfolio?: boolean
+    showInClientShowcase?: boolean
+    status?: 'draft' | 'published'
     altText?: string | null
     caption?: string | null
     width?: number | null
@@ -213,9 +231,16 @@ export async function uploadAndAttachProjectImage(
   try {
     const created = await addProjectImageMedia(supabase, {
       project_id: params.projectId,
+      client_id: params.clientId ?? null,
       media_role: params.mediaRole ?? 'gallery',
       media_url: uploaded.publicUrl,
       thumbnail_url: uploaded.publicUrl,
+      title: params.title ?? null,
+      description: params.description ?? null,
+      category_id: params.categoryId ?? null,
+      show_in_portfolio: params.showInPortfolio ?? true,
+      show_in_client_showcase: params.showInClientShowcase ?? true,
+      status: params.status ?? 'published',
       storage_path: uploaded.storagePath,
       mime_type: uploaded.mimeType,
       file_size: uploaded.fileSize,
@@ -344,11 +369,13 @@ export async function addProjectVideoEmbed(
   const cleanTitle = sanitizeTextMetadata(d.title)
   const cleanDesc = sanitizeTextMetadata(d.description)
   const cleanCaption = sanitizeTextMetadata(d.caption) ?? cleanTitle
+  const isFeaturedWork = d.show_in_featured_works ?? d.featured
 
   const { data, error } = await supabase
     .from('project_media')
     .insert({
       project_id: d.project_id,
+      client_id: d.client_id ?? null,
       media_type: 'video',
       media_role: d.media_role,
       media_url: resolvedEmbed.canonicalUrl,
@@ -361,8 +388,17 @@ export async function addProjectVideoEmbed(
       title: cleanTitle,
       description: cleanDesc,
       category_id: d.category_id ?? null,
-      featured: d.featured,
+      show_in_portfolio: d.show_in_portfolio,
+      show_in_client_showcase: d.show_in_client_showcase,
+      show_in_featured_works: isFeaturedWork,
+      featured: isFeaturedWork,
       status: d.status,
+      verified_views: d.verified_views ?? null,
+      verified_likes: d.verified_likes ?? null,
+      verified_comments: d.verified_comments ?? null,
+      followers_gained: d.followers_gained ?? null,
+      metrics_measured_at: d.metrics_measured_at ?? null,
+      metrics_verified_by: sanitizeTextMetadata(d.metrics_verified_by),
       storage_path: null,
       alt_text: sanitizeTextMetadata(d.alt_text) ?? cleanTitle,
       caption: cleanCaption,
@@ -415,6 +451,7 @@ export async function updateProjectMedia(
 
   const updateFields: Database['public']['Tables']['project_media']['Update'] = {
     ...(d.project_id !== undefined ? { project_id: d.project_id } : {}),
+    ...(d.client_id !== undefined ? { client_id: d.client_id } : {}),
     ...(d.media_role !== undefined ? { media_role: d.media_role } : {}),
     ...(d.thumbnail_url !== undefined ? { thumbnail_url: d.thumbnail_url } : {}),
     ...(d.title !== undefined ? { title: sanitizeTextMetadata(d.title) } : {}),
@@ -422,8 +459,41 @@ export async function updateProjectMedia(
       ? { description: sanitizeTextMetadata(d.description) }
       : {}),
     ...(d.category_id !== undefined ? { category_id: d.category_id } : {}),
-    ...(d.featured !== undefined ? { featured: d.featured } : {}),
+    ...(d.show_in_portfolio !== undefined
+      ? { show_in_portfolio: d.show_in_portfolio }
+      : {}),
+    ...(d.show_in_client_showcase !== undefined
+      ? { show_in_client_showcase: d.show_in_client_showcase }
+      : {}),
+    ...(d.show_in_featured_works !== undefined
+      ? {
+          show_in_featured_works: d.show_in_featured_works,
+          ...(d.featured === undefined ? { featured: d.show_in_featured_works } : {}),
+        }
+      : {}),
+    ...(d.featured !== undefined
+      ? {
+          featured: d.featured,
+          ...(d.show_in_featured_works === undefined
+            ? { show_in_featured_works: d.featured }
+            : {}),
+        }
+      : {}),
     ...(d.status !== undefined ? { status: d.status } : {}),
+    ...(d.verified_views !== undefined ? { verified_views: d.verified_views } : {}),
+    ...(d.verified_likes !== undefined ? { verified_likes: d.verified_likes } : {}),
+    ...(d.verified_comments !== undefined
+      ? { verified_comments: d.verified_comments }
+      : {}),
+    ...(d.followers_gained !== undefined
+      ? { followers_gained: d.followers_gained }
+      : {}),
+    ...(d.metrics_measured_at !== undefined
+      ? { metrics_measured_at: d.metrics_measured_at }
+      : {}),
+    ...(d.metrics_verified_by !== undefined
+      ? { metrics_verified_by: sanitizeTextMetadata(d.metrics_verified_by) }
+      : {}),
     ...(d.alt_text !== undefined
       ? { alt_text: sanitizeTextMetadata(d.alt_text) }
       : {}),

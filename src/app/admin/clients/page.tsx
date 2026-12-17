@@ -1,0 +1,15 @@
+import type { Metadata } from 'next'
+import { AdminClientsClient } from '@/components/admin/AdminClientsClient'
+import { fetchAdminClientsState } from '@/lib/server/admin.functions'
+
+export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Client Works — Betroverse Admin',
+  robots: { index: false, follow: false },
+}
+
+export default async function AdminClientsPage() {
+  const initialData = await fetchAdminClientsState()
+  return <AdminClientsClient initialData={initialData} />
+}

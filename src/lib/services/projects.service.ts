@@ -43,9 +43,9 @@ function normalizeProjectRow(
   const visibleMedia = includeDraftMedia
     ? project_media ?? []
     : (project_media ?? []).filter((m) => m.status !== 'draft')
-  const sortedMedia = [...visibleMedia].sort(
-    (a, b) => a.display_order - b.display_order,
-  )
+  const sortedMedia = [...visibleMedia]
+    .filter((m) => includeDraftMedia || m.show_in_portfolio !== false)
+    .sort((a, b) => a.display_order - b.display_order)
   return {
     ...project,
     category: categories ?? null,
@@ -107,6 +107,7 @@ export async function queryPublishedProjectsPaginated(
       .from('project_media')
       .select('project_id')
       .eq('status', 'published')
+      .eq('show_in_portfolio', true)
 
     if (f.mediaType === 'images') {
       mediaQuery = mediaQuery.eq('media_type', 'image')
@@ -146,7 +147,11 @@ export async function queryPublishedProjectsPaginated(
     .from('projects')
     .select('*, categories(*), project_media(*)', { count: 'exact' })
     .eq('status', 'published')
+    .eq('show_in_portfolio', true)
 
+  if (f.clientId) {
+    query = query.eq('client_id', f.clientId)
+  }
   if (resolvedCategoryId) {
     query = query.eq('category_id', resolvedCategoryId)
   }
@@ -432,12 +437,15 @@ export async function createProject(
       slug: slugCheck.data,
       description: parsed.data.description ?? null,
       client_name: parsed.data.client_name ?? null,
+      client_id: parsed.data.client_id ?? null,
       category_id: parsed.data.category_id ?? null,
       project_type: parsed.data.project_type ?? null,
       thumbnail_url: parsed.data.thumbnail_url ?? null,
       seo_title: parsed.data.seo_title ?? null,
       seo_description: parsed.data.seo_description ?? null,
       og_image_url: parsed.data.og_image_url ?? null,
+      show_in_portfolio: parsed.data.show_in_portfolio,
+      show_in_client_showcase: parsed.data.show_in_client_showcase,
       featured: parsed.data.featured,
       display_order: parsed.data.display_order,
       status: parsed.data.status,
@@ -481,6 +489,7 @@ export async function updateProject(
       ...(d.slug !== undefined ? { slug: d.slug } : {}),
       ...(d.description !== undefined ? { description: d.description } : {}),
       ...(d.client_name !== undefined ? { client_name: d.client_name } : {}),
+      ...(d.client_id !== undefined ? { client_id: d.client_id } : {}),
       ...(d.category_id !== undefined ? { category_id: d.category_id } : {}),
       ...(d.project_type !== undefined ? { project_type: d.project_type } : {}),
       ...(d.thumbnail_url !== undefined ? { thumbnail_url: d.thumbnail_url } : {}),
@@ -489,6 +498,12 @@ export async function updateProject(
         ? { seo_description: d.seo_description }
         : {}),
       ...(d.og_image_url !== undefined ? { og_image_url: d.og_image_url } : {}),
+      ...(d.show_in_portfolio !== undefined
+        ? { show_in_portfolio: d.show_in_portfolio }
+        : {}),
+      ...(d.show_in_client_showcase !== undefined
+        ? { show_in_client_showcase: d.show_in_client_showcase }
+        : {}),
       ...(d.featured !== undefined ? { featured: d.featured } : {}),
       ...(d.display_order !== undefined ? { display_order: d.display_order } : {}),
       ...(d.status !== undefined ? { status: d.status } : {}),

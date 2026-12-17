@@ -17,8 +17,14 @@ export type EmbedProvider =
   | 'youtube_short'
   | 'vimeo'
 export type MediaPublishStatus = 'draft' | 'published'
+export type ClientStatus = 'active' | 'inactive'
 export type AdminRole = 'admin' | 'super_admin'
-export type ActivityEntityType = 'project' | 'category' | 'media' | 'settings'
+export type ActivityEntityType =
+  | 'project'
+  | 'category'
+  | 'media'
+  | 'settings'
+  | 'client'
 
 export interface SocialLinkItem {
   label: string
@@ -151,6 +157,51 @@ export type Database = {
         }
         Relationships: []
       }
+      clients: {
+        Row: {
+          id: string
+          name: string
+          slug: string
+          logo_url: string | null
+          short_description: string | null
+          industry: string | null
+          work_categories: string[]
+          featured: boolean
+          display_order: number
+          status: ClientStatus
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          name: string
+          slug: string
+          logo_url?: string | null
+          short_description?: string | null
+          industry?: string | null
+          work_categories?: string[]
+          featured?: boolean
+          display_order?: number
+          status?: ClientStatus
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          slug?: string
+          logo_url?: string | null
+          short_description?: string | null
+          industry?: string | null
+          work_categories?: string[]
+          featured?: boolean
+          display_order?: number
+          status?: ClientStatus
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           id: string
@@ -188,12 +239,15 @@ export type Database = {
           slug: string
           description: string | null
           client_name: string | null
+          client_id: string | null
           category_id: string | null
           project_type: string | null
           thumbnail_url: string | null
           seo_title: string | null
           seo_description: string | null
           og_image_url: string | null
+          show_in_portfolio: boolean
+          show_in_client_showcase: boolean
           featured: boolean
           display_order: number
           status: ProjectStatus
@@ -206,12 +260,15 @@ export type Database = {
           slug: string
           description?: string | null
           client_name?: string | null
+          client_id?: string | null
           category_id?: string | null
           project_type?: string | null
           thumbnail_url?: string | null
           seo_title?: string | null
           seo_description?: string | null
           og_image_url?: string | null
+          show_in_portfolio?: boolean
+          show_in_client_showcase?: boolean
           featured?: boolean
           display_order?: number
           status?: ProjectStatus
@@ -224,12 +281,15 @@ export type Database = {
           slug?: string
           description?: string | null
           client_name?: string | null
+          client_id?: string | null
           category_id?: string | null
           project_type?: string | null
           thumbnail_url?: string | null
           seo_title?: string | null
           seo_description?: string | null
           og_image_url?: string | null
+          show_in_portfolio?: boolean
+          show_in_client_showcase?: boolean
           featured?: boolean
           display_order?: number
           status?: ProjectStatus
@@ -244,12 +304,20 @@ export type Database = {
             referencedRelation: 'categories'
             referencedColumns: ['id']
           },
+          {
+            foreignKeyName: 'projects_client_id_fkey'
+            columns: ['client_id']
+            isOneToOne: false
+            referencedRelation: 'clients'
+            referencedColumns: ['id']
+          },
         ]
       }
       project_media: {
         Row: {
           id: string
           project_id: string
+          client_id: string | null
           media_type: MediaType
           media_role: MediaRole
           media_url: string
@@ -260,9 +328,18 @@ export type Database = {
           title: string | null
           description: string | null
           category_id: string | null
+          show_in_portfolio: boolean
+          show_in_client_showcase: boolean
+          show_in_featured_works: boolean
           featured: boolean
           status: MediaPublishStatus
           display_order: number
+          verified_views: number | null
+          verified_likes: number | null
+          verified_comments: number | null
+          followers_gained: number | null
+          metrics_measured_at: string | null
+          metrics_verified_by: string | null
           storage_path: string | null
           mime_type: string | null
           file_size: number | null
@@ -277,6 +354,7 @@ export type Database = {
         Insert: {
           id?: string
           project_id: string
+          client_id?: string | null
           media_type: MediaType
           media_role?: MediaRole
           media_url: string
@@ -287,9 +365,18 @@ export type Database = {
           title?: string | null
           description?: string | null
           category_id?: string | null
+          show_in_portfolio?: boolean
+          show_in_client_showcase?: boolean
+          show_in_featured_works?: boolean
           featured?: boolean
           status?: MediaPublishStatus
           display_order?: number
+          verified_views?: number | null
+          verified_likes?: number | null
+          verified_comments?: number | null
+          followers_gained?: number | null
+          metrics_measured_at?: string | null
+          metrics_verified_by?: string | null
           storage_path?: string | null
           mime_type?: string | null
           file_size?: number | null
@@ -304,6 +391,7 @@ export type Database = {
         Update: {
           id?: string
           project_id?: string
+          client_id?: string | null
           media_type?: MediaType
           media_role?: MediaRole
           media_url?: string
@@ -314,9 +402,18 @@ export type Database = {
           title?: string | null
           description?: string | null
           category_id?: string | null
+          show_in_portfolio?: boolean
+          show_in_client_showcase?: boolean
+          show_in_featured_works?: boolean
           featured?: boolean
           status?: MediaPublishStatus
           display_order?: number
+          verified_views?: number | null
+          verified_likes?: number | null
+          verified_comments?: number | null
+          followers_gained?: number | null
+          metrics_measured_at?: string | null
+          metrics_verified_by?: string | null
           storage_path?: string | null
           mime_type?: string | null
           file_size?: number | null
@@ -387,6 +484,17 @@ export type Category = Database['public']['Tables']['categories']['Row']
 export type CategoryInsert = Database['public']['Tables']['categories']['Insert']
 export type CategoryUpdate = Database['public']['Tables']['categories']['Update']
 export type CategoryWithProjectCount = Category & { project_count: number }
+
+export type Client = Database['public']['Tables']['clients']['Row']
+export type ClientInsert = Database['public']['Tables']['clients']['Insert']
+export type ClientUpdate = Database['public']['Tables']['clients']['Update']
+export type ClientWithStats = Client & {
+  published_projects_count: number
+  published_media_count: number
+  featured_videos_count: number
+  resolved_categories: string[]
+  cover_image_url: string | null
+}
 
 export type Project = Database['public']['Tables']['projects']['Row']
 export type ProjectInsert = Database['public']['Tables']['projects']['Insert']

@@ -6,6 +6,8 @@ import type {
   AdminActivityLog,
   Category,
   CategoryWithProjectCount,
+  Client,
+  ClientWithStats,
   Project,
   ProjectMedia,
   ProjectWithRelations,
@@ -15,19 +17,23 @@ import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase
 import {
   addProjectVideoEmbed,
   createCategory,
+  createClientAdmin,
   createProject,
   DEFAULT_SITE_SETTINGS,
   deleteCategory,
   deleteProject,
   deleteProjectMedia,
+  ensureClientShowcaseProject,
   getAdminDashboardMetrics,
   getCurrentAdminSession,
   getProjectById,
   getSiteSettings,
   listAllCategories,
   listAllCategoriesWithCounts,
+  listAllClientsAdmin,
   listAllMediaLibrary,
   listAllProjects,
+  listClientMediaAdmin,
   listRecentAdminActivity,
   listVideoMediaLibrary,
   logAdminActivity,
@@ -38,6 +44,7 @@ import {
   signInAdmin,
   signOutAdmin,
   updateCategory,
+  updateClientAdmin,
   updateProject,
   updateProjectMedia,
   updateSiteSettings,
@@ -48,11 +55,13 @@ import { parseVideoEmbedUrl, type ParsedVideoEmbed } from '@/lib/media/videoEmbe
 import {
   adminSignInSchema,
   createCategorySchema,
+  createClientSchema,
   createProjectSchema,
   createVideoMediaSchema,
   reorderIdsSchema,
   safeHttpUrlSchema,
   updateCategorySchema,
+  updateClientSchema,
   updateMediaSchema,
   updateProjectSchema,
   updateSiteSettingsSchema,
@@ -113,6 +122,17 @@ export interface AdminSettingsState {
   settings: SiteSettings
 }
 
+export interface AdminClientsState {
+  configured: boolean
+  authenticated: boolean
+  adminEmail: string | null
+  adminRole: string | null
+  clients: ClientWithStats[]
+  mediaItems: ProjectMediaWithProject[]
+  projects: ProjectWithRelations[]
+  categories: Category[]
+}
+
 const EMPTY_METRICS: AdminDashboardMetrics = {
   totalProjects: 0,
   publishedProjects: 0,
@@ -144,6 +164,7 @@ async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
 function revalidateAllRoutes() {
   revalidatePath('/', 'layout')
   revalidatePath('/portfolio')
+  revalidatePath('/clients', 'layout')
   revalidatePath('/admin', 'layout')
 }
 
@@ -733,3 +754,152 @@ export async function adminUpdateSiteSettingsFn(input: {
     return updated
   })
 }
+
+export async function fetchAdminClientsState(): Promise<AdminClientsState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      clients: [],
+      mediaItems: [],
+      projects: [],
+      categories: [],
+    }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const session = await getCurrentAdminSession(supabase)
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      clients: [],
+      mediaItems: [],
+      projects: [],
+      categories: [],
+    }
+  }
+
+  const [clients, mediaItems, projects, categories] = await Promise.all([
+    listAllClientsAdmin(supabase),
+    listClientMediaAdmin(supabase),
+    listAllProjects(supabase, {
+      sortBy: 'display_order',
+      sortOrder: 'asc',
+      limit: 100,
+    }),
+    listAllCategories(supabase),
+  ])
+
+  return {
+    configured: true,
+    authenticated: true,
+    adminEmail: session.profile.email,
+    adminRole: session.profile.role,
+    clients,
+    mediaItems,
+    projects,
+    categories,
+  }
+}
+
+export async function adminCreateClientFn(input: {
+  data: unknown
+}): Promise<ActionResult<Client>> {
+  return runAction(async () => {
+    const parsed = createClientSchema.parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const created = await createClientAdmin(supabase, parsed)
+    await logAdminActivity(supabase, {
+      action: 'client.created',
+      entityType: 'client',
+      entityId: created.id,
+      entityLabel: created.name,
+    })
+    revalidateAllRoutes()
+    return created
+  })
+}
+
+export async function adminUpdateClientFn(input: {
+  data: unknown
+}): Promise<ActionResult<Client>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({ id: z.string().uuid(), data: updateClientSchema })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const updated = await updateClientAdmin(supabase, parsed.id, parsed.data)
+    await logAdminActivity(supabase, {
+      action: 'client.updated',
+      entityType: 'client',
+      entityId: updated.id,
+      entityLabel: updated.name,
+    })
+    revalidateAllRoutes()
+    return updated
+  })
+}
+
+export async function adminEnsureClientProjectFn(input: {
+  data: unknown
+}): Promise<ActionResult<Project>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({
+        clientId: z.string().uuid(),
+        categoryId: z.string().uuid().nullable().optional(),
+      })
+      .parse(input.data)
+    const supabase = await createSupabaseServerClient()
+    const project = await ensureClientShowcaseProject(
+      supabase,
+      parsed.clientId,
+      parsed.categoryId ?? null,
+    )
+    revalidateAllRoutes()
+    return project
+  })
+}
+
+export async function adminAddClientVideoFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const raw = (input.data ?? {}) as Record<string, unknown>
+    const clientId = z.string().uuid('Client is required').parse(raw.client_id)
+    const supabase = await createSupabaseServerClient()
+    let projectId =
+      typeof raw.project_id === 'string' && raw.project_id
+        ? raw.project_id
+        : undefined
+    if (!projectId) {
+      const containerProject = await ensureClientShowcaseProject(
+        supabase,
+        clientId,
+        typeof raw.category_id === 'string' ? raw.category_id : null,
+      )
+      projectId = containerProject.id
+    }
+
+    const parsed = createVideoMediaSchema.parse({
+      ...raw,
+      project_id: projectId,
+      client_id: clientId,
+    })
+    const created = await addProjectVideoEmbed(supabase, parsed)
+    await logAdminActivity(supabase, {
+      action: 'media.video_added',
+      entityType: 'media',
+      entityId: created.id,
+      entityLabel: created.title || created.embed_provider || 'video',
+    })
+    revalidateAllRoutes()
+    return created
+  })
+}
+

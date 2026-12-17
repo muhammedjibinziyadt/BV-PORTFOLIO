@@ -13,6 +13,7 @@ import {
   Settings,
   Shield,
   Tags,
+  Users,
   X,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -29,6 +30,7 @@ interface AdminShellProps {
 
 const ADMIN_NAV = [
   { label: 'Overview', to: '/admin', exact: true, icon: LayoutDashboard },
+  { label: 'Client Works', to: '/admin/clients', exact: false, icon: Users },
   {
     label: 'Projects',
     to: '/admin/projects',

@@ -2,6 +2,8 @@
 
 import type {
   Category,
+  Client,
+  ClientWithStats,
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
@@ -10,10 +12,13 @@ import {
   DEFAULT_SITE_SETTINGS,
   getCurrentAdminSession,
   getProjectBySlugForAdminPreview,
+  getPublicClientPortfolio,
   getPublishedProjectBySlug,
   getSiteSettings,
   listActiveCategories,
+  listFeaturedClientVideos,
   listFeaturedProjects,
+  listPublicClientsWithStats,
   listPublishedProjects,
   listPublishedShowcaseVideos,
   queryPublishedProjectsPaginated,
@@ -60,6 +65,113 @@ const portfolioQueryValidator = projectFilterSchema
     offset: true,
   })
   .partial()
+
+export interface ClientsShowcaseData {
+  configured: boolean
+  siteSettings: SiteSettings
+  clients: ClientWithStats[]
+  featuredVideos: ProjectMediaWithProject[]
+}
+
+export interface ClientDetailData {
+  configured: boolean
+  siteSettings: SiteSettings
+  client: Client | null
+  projects: ProjectWithRelations[]
+  mediaItems: ProjectMediaWithProject[]
+  featuredVideos: ProjectMediaWithProject[]
+  categories: Category[]
+}
+
+export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
+  if (!isSupabaseConfigured()) {
+    return {
+      configured: false,
+      siteSettings: DEFAULT_SITE_SETTINGS,
+      clients: [],
+      featuredVideos: [],
+    }
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient()
+    const [siteSettings, clients, featuredVideos] = await Promise.all([
+      getSiteSettings(supabase),
+      listPublicClientsWithStats(supabase),
+      listFeaturedClientVideos(supabase, 16),
+    ])
+
+    return {
+      configured: true,
+      siteSettings,
+      clients,
+      featuredVideos,
+    }
+  } catch {
+    return {
+      configured: true,
+      siteSettings: DEFAULT_SITE_SETTINGS,
+      clients: [],
+      featuredVideos: [],
+    }
+  }
+}
+
+export async function fetchClientPortfolioData(input: {
+  slug: string
+}): Promise<ClientDetailData> {
+  if (!isSupabaseConfigured() || !input.slug) {
+    return {
+      configured: isSupabaseConfigured(),
+      siteSettings: DEFAULT_SITE_SETTINGS,
+      client: null,
+      projects: [],
+      mediaItems: [],
+      featuredVideos: [],
+      categories: [],
+    }
+  }
+
+  try {
+    const supabase = await createSupabaseServerClient()
+    const [siteSettings, portfolio] = await Promise.all([
+      getSiteSettings(supabase),
+      getPublicClientPortfolio(supabase, input.slug),
+    ])
+
+    if (!portfolio) {
+      return {
+        configured: true,
+        siteSettings,
+        client: null,
+        projects: [],
+        mediaItems: [],
+        featuredVideos: [],
+        categories: [],
+      }
+    }
+
+    return {
+      configured: true,
+      siteSettings,
+      client: portfolio.client,
+      projects: portfolio.projects,
+      mediaItems: portfolio.mediaItems,
+      featuredVideos: portfolio.featuredVideos,
+      categories: portfolio.categories,
+    }
+  } catch {
+    return {
+      configured: true,
+      siteSettings: DEFAULT_SITE_SETTINGS,
+      client: null,
+      projects: [],
+      mediaItems: [],
+      featuredVideos: [],
+      categories: [],
+    }
+  }
+}
 
 export async function fetchSiteSettingsFn(): Promise<SiteSettings> {
   if (!isSupabaseConfigured()) return DEFAULT_SITE_SETTINGS

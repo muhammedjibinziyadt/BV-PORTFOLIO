@@ -11,6 +11,7 @@ import {
   Settings,
   Star,
   Tags,
+  Users,
 } from 'lucide-react'
 import { AdminAuthRequiredCard } from '@/components/admin/AdminFeedback'
 import { AdminShell } from '@/components/admin/AdminShell'
@@ -94,8 +95,15 @@ export default async function AdminOverviewPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href="/admin/projects"
+            href="/admin/clients"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#00d26a] px-4 py-2 text-xs font-semibold text-[#0a0b0d]"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Client Works</span>
+          </Link>
+          <Link
+            href="/admin/projects"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Manage Projects</span>
