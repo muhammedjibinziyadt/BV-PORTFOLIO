@@ -9,7 +9,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function AdminClientsPage() {
-  const initialData = await fetchAdminClientsState()
+export default async function AdminClientsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ client?: string }>
+}) {
+  const params = (await searchParams) ?? {}
+  const initialData = await fetchAdminClientsState(params.client ?? null)
   return <AdminClientsClient initialData={initialData} />
 }

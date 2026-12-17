@@ -28,6 +28,7 @@ import {
   getCurrentAdminSession,
   getProjectById,
   getSiteSettings,
+  isClientSchemaMissingError,
   listAllCategories,
   listAllCategoriesWithCounts,
   listAllClientsAdmin,
@@ -127,6 +128,9 @@ export interface AdminClientsState {
   authenticated: boolean
   adminEmail: string | null
   adminRole: string | null
+  migrationPending?: boolean
+  schemaError?: string | null
+  initialClientSlug?: string | null
   clients: ClientWithStats[]
   mediaItems: ProjectMediaWithProject[]
   projects: ProjectWithRelations[]
@@ -755,13 +759,18 @@ export async function adminUpdateSiteSettingsFn(input: {
   })
 }
 
-export async function fetchAdminClientsState(): Promise<AdminClientsState> {
+export async function fetchAdminClientsState(
+  initialClientSlug?: string | null,
+): Promise<AdminClientsState> {
   if (!isSupabaseConfigured()) {
     return {
       configured: false,
       authenticated: false,
       adminEmail: null,
       adminRole: null,
+      migrationPending: false,
+      schemaError: null,
+      initialClientSlug: initialClientSlug ?? null,
       clients: [],
       mediaItems: [],
       projects: [],
@@ -777,6 +786,9 @@ export async function fetchAdminClientsState(): Promise<AdminClientsState> {
       authenticated: false,
       adminEmail: null,
       adminRole: null,
+      migrationPending: false,
+      schemaError: null,
+      initialClientSlug: initialClientSlug ?? null,
       clients: [],
       mediaItems: [],
       projects: [],
@@ -784,9 +796,7 @@ export async function fetchAdminClientsState(): Promise<AdminClientsState> {
     }
   }
 
-  const [clients, mediaItems, projects, categories] = await Promise.all([
-    listAllClientsAdmin(supabase),
-    listClientMediaAdmin(supabase),
+  const [projectsResult, categoriesResult] = await Promise.allSettled([
     listAllProjects(supabase, {
       sortBy: 'display_order',
       sortOrder: 'asc',
@@ -795,15 +805,48 @@ export async function fetchAdminClientsState(): Promise<AdminClientsState> {
     listAllCategories(supabase),
   ])
 
-  return {
-    configured: true,
-    authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
-    clients,
-    mediaItems,
-    projects,
-    categories,
+  const projects =
+    projectsResult.status === 'fulfilled' ? projectsResult.value : []
+  const categories =
+    categoriesResult.status === 'fulfilled' ? categoriesResult.value : []
+
+  try {
+    const [clients, mediaItems] = await Promise.all([
+      listAllClientsAdmin(supabase),
+      listClientMediaAdmin(supabase),
+    ])
+
+    return {
+      configured: true,
+      authenticated: true,
+      adminEmail: session.profile.email,
+      adminRole: session.profile.role,
+      migrationPending: false,
+      schemaError: null,
+      initialClientSlug: initialClientSlug ?? null,
+      clients,
+      mediaItems,
+      projects,
+      categories,
+    }
+  } catch (err) {
+    const schemaMissing = isClientSchemaMissingError(err)
+    return {
+      configured: true,
+      authenticated: true,
+      adminEmail: session.profile.email,
+      adminRole: session.profile.role,
+      migrationPending: schemaMissing,
+      schemaError:
+        err instanceof Error
+          ? err.message
+          : 'Failed to load Client Works data from Supabase.',
+      initialClientSlug: initialClientSlug ?? null,
+      clients: [],
+      mediaItems: [],
+      projects,
+      categories,
+    }
   }
 }
 

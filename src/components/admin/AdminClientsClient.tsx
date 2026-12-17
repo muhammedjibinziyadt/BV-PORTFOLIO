@@ -81,6 +81,9 @@ export function AdminClientsClient({
     authenticated,
     adminEmail,
     adminRole,
+    migrationPending = false,
+    schemaError = null,
+    initialClientSlug = null,
     clients,
     mediaItems,
     projects,
@@ -88,11 +91,31 @@ export function AdminClientsClient({
   } = initialData
   const router = useRouter()
 
+  const initialMatchedClient = initialClientSlug
+    ? clients.find((c) => c.slug === initialClientSlug)
+    : undefined
   const [selectedClientId, setSelectedClientId] = useState(
-    clients[0]?.id ?? '',
+    initialMatchedClient?.id ?? clients[0]?.id ?? '',
   )
+  const [addWorkOpen, setAddWorkOpen] = useState(false)
+
+  useEffect(() => {
+    if (!initialClientSlug) return
+    const match = clients.find((c) => c.slug === initialClientSlug)
+    if (match && match.id !== selectedClientId) {
+      setSelectedClientId(match.id)
+    }
+  }, [initialClientSlug, clients, selectedClientId])
+
   const selectedClient =
     clients.find((c) => c.id === selectedClientId) ?? clients[0] ?? null
+
+  const handleSelectClient = (client: (typeof clients)[number]) => {
+    setSelectedClientId(client.id)
+    router.replace(`/admin/clients?client=${encodeURIComponent(client.slug)}`, {
+      scroll: false,
+    })
+  }
 
   // Client profile editing state synced with selected client
   const [clientLogoUrl, setClientLogoUrl] = useState('')
@@ -646,14 +669,67 @@ export function AdminClientsClient({
           </p>
         </div>
 
-        <Link
-          href="/clients"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
-        >
-          <Globe className="h-3.5 w-3.5 text-[#00d26a]" />
-          <span>View Public /clients</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedClient && (
+            <button
+              type="button"
+              onClick={() => setAddWorkOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00d26a] px-3.5 py-2 text-xs font-semibold text-[#0a0b0d] hover:bg-[#00e676]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{addWorkOpen ? 'Hide Upload Form' : 'Add New Work'}</span>
+            </button>
+          )}
+          <Link
+            href="/clients"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/10"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#00d26a]" />
+            <span>View Public /clients</span>
+          </Link>
+        </div>
       </div>
+
+      {(migrationPending || schemaError) && (
+        <div
+          role="alert"
+          className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-5 text-xs text-amber-100"
+        >
+          <p className="font-semibold text-amber-300">
+            {migrationPending
+              ? 'Supabase Migration Required (0008_clients_and_featured_metrics.sql)'
+              : 'Database Error Loading Client Works'}
+          </p>
+          <p className="mt-1.5 text-amber-100/90">
+            {migrationPending ? (
+              <>
+                The Client Showcase schema (<code>public.clients</code>,{' '}
+                <code>client_id</code> foreign keys, and verified metric columns) has
+                not been executed on the connected Supabase database yet. Run{' '}
+                <code>supabase/migrations/0008_clients_and_featured_metrics.sql</code>{' '}
+                (or the updated <code>supabase/full_setup.sql</code>) in your Supabase
+                SQL Editor, then click Re-check Database.
+              </>
+            ) : (
+              'Could not load Client Works data cleanly from Supabase.'
+            )}
+          </p>
+          {schemaError && (
+            <p className="mt-2 rounded-lg bg-black/40 px-3 py-2 font-mono text-[11px] text-amber-200">
+              {schemaError}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-black hover:bg-amber-300"
+            >
+              Re-check Database
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         {/* Left Column: 14 Client Selector List */}
@@ -668,7 +744,7 @@ export function AdminClientsClient({
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setSelectedClientId(c.id)}
+                  onClick={() => handleSelectClient(c)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
                     active
                       ? 'bg-[#00d26a]/15 text-white ring-1 ring-[#00d26a]/60'
@@ -848,33 +924,44 @@ export function AdminClientsClient({
             </form>
 
             {/* Add Work Under Selected Client */}
+            {addWorkOpen ? (
             <div className="rounded-2xl border border-white/10 bg-[#12151c] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <h2 className="text-sm font-semibold text-white">
                   Add Creative Work for {selectedClient.name}
                 </h2>
-                <div className="flex rounded-lg border border-white/10 bg-[#0c0e12] p-0.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <div className="flex rounded-lg border border-white/10 bg-[#0c0e12] p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setWorkMode('image')}
+                      className={`rounded-md px-3 py-1 font-medium ${
+                        workMode === 'image'
+                          ? 'bg-[#00d26a] text-[#0a0b0d]'
+                          : 'text-neutral-300'
+                      }`}
+                    >
+                      Posters &amp; Designs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkMode('video')}
+                      className={`rounded-md px-3 py-1 font-medium ${
+                        workMode === 'video'
+                          ? 'bg-[#00d26a] text-[#0a0b0d]'
+                          : 'text-neutral-300'
+                      }`}
+                    >
+                      External Video &amp; Metrics
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setWorkMode('image')}
-                    className={`rounded-md px-3 py-1 font-medium ${
-                      workMode === 'image'
-                        ? 'bg-[#00d26a] text-[#0a0b0d]'
-                        : 'text-neutral-300'
-                    }`}
+                    onClick={() => setAddWorkOpen(false)}
+                    className="rounded-lg border border-white/10 p-1.5 text-neutral-400 hover:text-white"
+                    title="Close upload form"
                   >
-                    Posters &amp; Designs
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkMode('video')}
-                    className={`rounded-md px-3 py-1 font-medium ${
-                      workMode === 'video'
-                        ? 'bg-[#00d26a] text-[#0a0b0d]'
-                        : 'text-neutral-300'
-                    }`}
-                  >
-                    External Video &amp; Metrics
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -1173,6 +1260,26 @@ export function AdminClientsClient({
                 </form>
               )}
             </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-white/15 bg-[#12151c] p-4">
+                <div>
+                  <p className="text-xs font-semibold text-white">
+                    Upload Posters or Attach Reels for {selectedClient.name}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-neutral-400">
+                    Add creative images, Instagram Reels, YouTube/Vimeo videos, and verified metrics.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddWorkOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#00d26a] px-3.5 py-2 text-xs font-semibold text-[#0a0b0d] hover:bg-[#00e676]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add New Work</span>
+                </button>
+              </div>
+            )}
 
             {/* Selected Client Works Management List */}
             <div className="rounded-2xl border border-white/10 bg-[#12151c] p-5">

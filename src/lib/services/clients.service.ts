@@ -128,6 +128,38 @@ export async function listPublicClientsWithStats(
   })
 }
 
+export function isClientSchemaMissingError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as {
+    code?: unknown
+    message?: unknown
+    details?: { code?: unknown; message?: unknown } | unknown
+  }
+  const code = typeof e.code === 'string' ? e.code : ''
+  const nestedCode =
+    e.details && typeof e.details === 'object' && 'code' in e.details
+      ? String((e.details as { code?: unknown }).code ?? '')
+      : ''
+  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : ''
+  const nestedMsg =
+    e.details && typeof e.details === 'object' && 'message' in e.details
+      ? String((e.details as { message?: unknown }).message ?? '').toLowerCase()
+      : ''
+
+  for (const c of [code, nestedCode]) {
+    if (c === 'PGRST205' || c === 'PGRST200' || c === '42P01' || c === '42703') {
+      return true
+    }
+  }
+  const combined = `${msg} ${nestedMsg}`
+  return (
+    combined.includes('schema cache') ||
+    combined.includes('does not exist') ||
+    combined.includes('could not find the table') ||
+    combined.includes('could not find a relationship')
+  )
+}
+
 export async function listFeaturedClientVideos(
   supabase: SupabaseClient<Database>,
   limit = 16,
@@ -135,9 +167,7 @@ export async function listFeaturedClientVideos(
 ): Promise<ProjectMediaWithProject[]> {
   let query = supabase
     .from('project_media')
-    .select(
-      '*, projects!inner(id, title, slug, status, client_id), categories(*), clients(id, name, slug, logo_url)',
-    )
+    .select('*, projects!inner(id, title, slug, status), categories(*)')
     .eq('media_type', 'video')
     .eq('status', 'published')
     .eq('show_in_featured_works', true)
@@ -150,10 +180,18 @@ export async function listFeaturedClientVideos(
     query = query.eq('client_id', clientId)
   }
 
-  const { data, error } = await query
+  const [{ data, error }, { data: clientRows }] = await Promise.all([
+    query,
+    supabase.from('clients').select('id, name, slug, logo_url'),
+  ])
+
   if (error) {
     return []
   }
+
+  const clientMap = new Map(
+    (clientRows ?? []).map((c) => [c.id, c]),
+  )
 
   type JoinedRow = ProjectMedia & {
     projects: {
@@ -161,24 +199,18 @@ export async function listFeaturedClientVideos(
       title: string
       slug: string
       status: string
-      client_id: string | null
     } | null
     categories: Category | null
-    clients: {
-      id: string
-      name: string
-      slug: string
-      logo_url: string | null
-    } | null
   }
 
   return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, clients, ...media } = row
+    const { projects, categories, ...media } = row
+    const resolvedClient = media.client_id ? clientMap.get(media.client_id) ?? null : null
     return {
       ...media,
-      project: projects ?? null,
+      project: projects ? { ...projects, client_id: media.client_id } : null,
       category: categories ?? null,
-      client: clients ?? null,
+      client: resolvedClient,
     }
   })
 }
@@ -215,9 +247,7 @@ export async function getPublicClientPortfolio(
       .order('created_at', { ascending: false }),
     supabase
       .from('project_media')
-      .select(
-        '*, projects!inner(id, title, slug, status, client_id), categories(*), clients(id, name, slug, logo_url)',
-      )
+      .select('*, projects!inner(id, title, slug, status), categories(*)')
       .eq('status', 'published')
       .eq('show_in_client_showcase', true)
       .eq('projects.status', 'published')
@@ -257,15 +287,8 @@ export async function getPublicClientPortfolio(
       title: string
       slug: string
       status: string
-      client_id: string | null
     } | null
     categories: Category | null
-    clients: {
-      id: string
-      name: string
-      slug: string
-      logo_url: string | null
-    } | null
   }
 
   const rawMedia = (mediaRes.data as unknown as MediaJoin[] | null) ?? []
@@ -273,14 +296,13 @@ export async function getPublicClientPortfolio(
     .filter(
       (m) =>
         m.client_id === client.id ||
-        m.projects?.client_id === client.id ||
         projectIds.has(m.project_id),
     )
-    .map(({ projects: p, categories: c, clients: cl, ...media }) => ({
+    .map(({ projects: p, categories: c, ...media }) => ({
       ...media,
-      project: p ?? null,
+      project: p ? { ...p, client_id: media.client_id ?? client.id } : null,
       category: c ?? null,
-      client: cl ?? {
+      client: {
         id: client.id,
         name: client.name,
         slug: client.slug,
@@ -394,17 +416,24 @@ export async function listClientMediaAdmin(
 ): Promise<ProjectMediaWithProject[]> {
   await requireAdmin(supabase)
 
-  const { data, error } = await supabase
-    .from('project_media')
-    .select(
-      '*, projects(id, title, slug, status, client_id), categories(*), clients(id, name, slug, logo_url)',
-    )
-    .order('display_order', { ascending: true })
-    .order('created_at', { ascending: false })
+  const [{ data, error }, { data: clientRows, error: clientsErr }] =
+    await Promise.all([
+      supabase
+        .from('project_media')
+        .select('*, projects(id, title, slug, status), categories(*)')
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: false }),
+      supabase.from('clients').select('id, name, slug, logo_url'),
+    ])
 
   if (error) {
     throw mapSupabaseError(error, 'Failed to load client works media')
   }
+  if (clientsErr && isClientSchemaMissingError(clientsErr)) {
+    throw mapSupabaseError(clientsErr, 'Client Showcase database migration is pending')
+  }
+
+  const clientMap = new Map((clientRows ?? []).map((c) => [c.id, c]))
 
   type JoinedRow = ProjectMedia & {
     projects: {
@@ -412,24 +441,20 @@ export async function listClientMediaAdmin(
       title: string
       slug: string
       status: string
-      client_id: string | null
     } | null
     categories: Category | null
-    clients: {
-      id: string
-      name: string
-      slug: string
-      logo_url: string | null
-    } | null
   }
 
   return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, clients, ...media } = row
+    const { projects, categories, ...media } = row
+    const resolvedClient = media.client_id
+      ? clientMap.get(media.client_id) ?? null
+      : null
     return {
       ...media,
-      project: projects ?? null,
+      project: projects ? { ...projects, client_id: media.client_id } : null,
       category: categories ?? null,
-      client: clients ?? null,
+      client: resolvedClient,
     }
   })
 }

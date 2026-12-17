@@ -143,27 +143,64 @@ export async function queryPublishedProjectsPaginated(
     }
   }
 
-  let query = supabase
-    .from('projects')
-    .select('*, categories(*), project_media(*)', { count: 'exact' })
-    .eq('status', 'published')
-    .eq('show_in_portfolio', true)
+  const buildQuery = (filterPortfolioVisibility: boolean) => {
+    let q = supabase
+      .from('projects')
+      .select('*, categories(*), project_media(*)', { count: 'exact' })
+      .eq('status', 'published')
+    if (filterPortfolioVisibility) {
+      q = q.eq('show_in_portfolio', true)
+    }
+    return q
+  }
 
-  if (f.clientId) {
-    query = query.eq('client_id', f.clientId)
+  const applyFiltersAndOrder = (
+    q: ReturnType<typeof buildQuery>,
+    searchOr: string | null,
+  ) => {
+    let next = q
+    if (f.clientId) {
+      next = next.eq('client_id', f.clientId)
+    }
+    if (resolvedCategoryId) {
+      next = next.eq('category_id', resolvedCategoryId)
+    }
+    if (mediaMatchingProjectIds) {
+      next = next.in('id', mediaMatchingProjectIds)
+    }
+    if (f.projectType) {
+      next = next.eq('project_type', f.projectType)
+    }
+    if (f.featured !== undefined) {
+      next = next.eq('featured', f.featured)
+    }
+    if (searchOr) {
+      next = next.or(searchOr)
+    }
+
+    if (f.sort === 'latest') {
+      next = next.order('created_at', { ascending: false })
+    } else if (f.sort === 'oldest') {
+      next = next.order('created_at', { ascending: true })
+    } else if (f.sort === 'featured') {
+      next = next
+        .order('featured', { ascending: false })
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: false })
+    } else if (f.sort === 'custom') {
+      next = next
+        .order('display_order', { ascending: true })
+        .order('created_at', { ascending: false })
+    } else {
+      next = next
+        .order(f.sortBy, { ascending: f.sortOrder === 'asc' })
+        .order('created_at', { ascending: false })
+    }
+
+    return next.range(f.offset, f.offset + f.limit - 1)
   }
-  if (resolvedCategoryId) {
-    query = query.eq('category_id', resolvedCategoryId)
-  }
-  if (mediaMatchingProjectIds) {
-    query = query.in('id', mediaMatchingProjectIds)
-  }
-  if (f.projectType) {
-    query = query.eq('project_type', f.projectType)
-  }
-  if (f.featured !== undefined) {
-    query = query.eq('featured', f.featured)
-  }
+
+  let searchOrClause: string | null = null
   if (f.search) {
     const term = f.search.replace(/[*,%()\\.'"`:;]/g, ' ').trim()
     if (term) {
@@ -175,36 +212,24 @@ export async function queryPublishedProjectsPaginated(
 
       const matchedCategoryIds = (matchedCategories ?? []).map((c) => c.id)
       const baseOr = `title.ilike.%${term}%,client_name.ilike.%${term}%,description.ilike.%${term}%`
-      query = query.or(
+      searchOrClause =
         matchedCategoryIds.length > 0
           ? `${baseOr},category_id.in.(${matchedCategoryIds.join(',')})`
-          : baseOr,
-      )
+          : baseOr
     }
   }
 
-  if (f.sort === 'latest') {
-    query = query.order('created_at', { ascending: false })
-  } else if (f.sort === 'oldest') {
-    query = query.order('created_at', { ascending: true })
-  } else if (f.sort === 'featured') {
-    query = query
-      .order('featured', { ascending: false })
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false })
-  } else if (f.sort === 'custom') {
-    query = query
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false })
-  } else {
-    query = query
-      .order(f.sortBy, { ascending: f.sortOrder === 'asc' })
-      .order('created_at', { ascending: false })
+  let { data, count, error } = await applyFiltersAndOrder(
+    buildQuery(true),
+    searchOrClause,
+  )
+  if (error?.code === '42703') {
+    // Graceful fallback when migration 0008 (show_in_portfolio / client_id) is not applied yet
+    const fallback = await applyFiltersAndOrder(buildQuery(false), searchOrClause)
+    data = fallback.data
+    count = fallback.count
+    error = fallback.error
   }
-
-  query = query.range(f.offset, f.offset + f.limit - 1)
-
-  const { data, count, error } = await query
   if (error) {
     throw mapSupabaseError(error, 'Failed to fetch published projects')
   }
