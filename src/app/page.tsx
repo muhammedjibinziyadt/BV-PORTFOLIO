@@ -4,7 +4,6 @@ import { ArrowRight, ArrowUpRight, Film, Layers, Sparkles } from 'lucide-react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
 import { FannedProjectDeck } from '@/components/portfolio/FannedProjectDeck'
-import { FeaturedBannerSlider } from '@/components/portfolio/FeaturedBannerSlider'
 import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
 import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
@@ -77,7 +76,7 @@ export default async function HomePage() {
 
       <main id="main-content">
         {/* 1. MAIN HERO SECTION */}
-        <section className="relative overflow-hidden pb-20 pt-14 sm:pb-28 sm:pt-20">
+        <section className="relative overflow-hidden pb-14 pt-14 sm:pb-20 sm:pt-20">
           <div className="mx-auto max-w-[1320px] px-5 text-center sm:px-8">
             <div className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3.5 py-1 text-[11px] font-medium text-[#0a0b0d] shadow-xs">
               <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
@@ -116,163 +115,32 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 2. ASYMMETRIC SHOWCASE INTRO + STAGGERED PREVIEW */}
-        <section className="py-16 sm:py-24">
-          <div className="mx-auto grid max-w-[1320px] items-center gap-12 px-5 sm:px-8 lg:grid-cols-12">
-            <Reveal className="lg:col-span-5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
-                Creative Direction
-              </p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#0a0b0d] sm:text-5xl sm:leading-[1.08]">
-                Design, Story,{' '}
-                <span className="text-[#6b7280]">&amp; measurable impact.</span>
-              </h2>
-              <p className="mt-5 max-w-md text-sm leading-relaxed text-[#6b7280]">
-                From identity architecture to high-retention short-form films and
-                web launches, every project is structured for visual distinction.
-              </p>
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/portfolio"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#0a0b0d] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#00d26a] hover:text-[#0a0b0d]"
-                >
-                  <span>View All Works</span>
-                </Link>
-                <Link
-                  href="/#agency-process"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-5 py-2.5 text-xs font-medium text-[#0a0b0d] hover:border-black/30"
-                >
-                  <span>Our Process</span>
-                </Link>
-              </div>
-            </Reveal>
-
-            <Reveal delayMs={120} className="lg:col-span-7">
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                {(projects.length > 0 ? projects.slice(0, 3) : [null, null, null]).map(
-                  (project, idx) => {
-                    const cover =
-                      project?.thumbnail_url ??
-                      project?.media.find((m) => m.media_type === 'image')
-                        ?.media_url ??
-                      null
-                    const offsetClass =
-                      idx === 1
-                        ? 'sm:-translate-y-6'
-                        : idx === 2
-                          ? 'sm:translate-y-4'
-                          : ''
-
-                    return project ? (
-                      <Link
-                        key={project.id}
-                        href={`/portfolio/${project.slug}`}
-                        className={`group relative aspect-[4/5] overflow-hidden rounded-[22px] border border-black/[0.06] bg-white shadow-sm transition-transform duration-500 hover:-translate-y-2 ${offsetClass}`}
-                      >
-                        {cover ? (
-                          <ResponsiveImage
-                            src={cover}
-                            alt={`${project.title} showcase preview`}
-                            targetWidth={600}
-                            quality={82}
-                            sizes="(max-width: 640px) 50vw, 240px"
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex h-full items-end bg-[#0a0b0d] p-5 text-white">
-                            <span className="text-sm font-semibold">
-                              {project.title}
-                            </span>
-                          </div>
-                        )}
-                        <span className="absolute left-3 top-3 rounded-full bg-[#0a0b0d]/85 px-2.5 py-1 text-[10px] font-medium text-[#b8ff3b] backdrop-blur-sm">
-                          @{project.category?.slug ?? 'work'}
-                        </span>
-                      </Link>
-                    ) : (
-                      <div
-                        key={idx}
-                        className={`flex aspect-[4/5] flex-col justify-between rounded-[22px] border border-black/[0.07] p-5 ${
-                          idx === 1
-                            ? 'bg-[#0a0b0d] text-white'
-                            : idx === 2
-                              ? 'bg-[#b8ff3b] text-[#0a0b0d]'
-                              : 'bg-[#f3f4f6] text-[#0a0b0d]'
-                        } ${offsetClass}`}
-                      >
-                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] opacity-65">
-                          0{idx + 1} / Slot
-                        </span>
-                        <p className="text-sm font-semibold">
-                          {idx === 0
-                            ? 'Brand Architecture'
-                            : idx === 1
-                              ? 'Motion & Reels'
-                              : 'Digital Product'}
-                        </p>
-                      </div>
-                    )
-                  },
-                )}
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        {/* 3. FEATURED PROJECTS BANNER + CATEGORY SHOWCASE */}
-        <section className="py-16 sm:py-24">
+        {/* 2. CATEGORY SHOWCASE STRIP */}
+        <section className="border-t border-black/[0.06] py-8 sm:py-10">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-            <Reveal>
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
-                    Featured Case Studies
-                  </p>
-                  <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#0a0b0d] sm:text-5xl">
-                    Work built to{' '}
-                    <span className="text-[#6b7280]">stand apart.</span>
-                  </h2>
-                </div>
-                <Link
-                  href="/portfolio"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0a0b0d] hover:text-[#00a854]"
-                >
-                  <span>All Projects</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="mt-8">
-                <FeaturedBannerSlider projects={featuredProjects} />
-              </div>
-            </Reveal>
-
-            {/* Category Showcase Strip */}
-            <div className="mt-12 border-t border-black/[0.06] pt-8">
-              <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-                <p className="text-xs font-medium text-[#6b7280]">
-                  Explore by discipline &amp; category
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {categories.length > 0 ? (
-                    categories.map((category) => (
-                      <Link
-                        key={category.id}
-                        href={`/portfolio?category=${encodeURIComponent(category.slug)}`}
-                        className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#0a0b0d] transition-all hover:border-[#00d26a] hover:bg-[#0a0b0d] hover:text-white"
-                      >
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
-                        <span>{category.name}</span>
-                      </Link>
-                    ))
-                  ) : (
-                    <span className="text-xs text-[#6b7280]">
-                      {configured
-                        ? 'Add active categories in the Admin Studio to enable dynamic discipline filters.'
-                        : 'Connect Supabase (.env.local / Vercel env) to load live agency categories and projects.'}
-                    </span>
-                  )}
-                </div>
+            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
+              <p className="text-xs font-medium text-[#6b7280]">
+                Explore by discipline &amp; category
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {categories.length > 0 ? (
+                  categories.map((category) => (
+                    <Link
+                      key={category.id}
+                      href={`/portfolio?category=${encodeURIComponent(category.slug)}`}
+                      className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#0a0b0d] transition-all hover:border-[#00d26a] hover:bg-[#0a0b0d] hover:text-white"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
+                      <span>{category.name}</span>
+                    </Link>
+                  ))
+                ) : (
+                  <span className="text-xs text-[#6b7280]">
+                    {configured
+                      ? 'Add active categories in the Admin Studio to enable dynamic discipline filters.'
+                      : 'Connect Supabase (.env.local / Vercel env) to load live agency categories and projects.'}
+                  </span>
+                )}
               </div>
             </div>
           </div>
