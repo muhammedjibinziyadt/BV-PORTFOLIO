@@ -24,10 +24,12 @@ export function FeaturedVideoCard({
   video,
   showClientLink = true,
   dark = false,
+  autoActivate = false,
 }: {
   video: ProjectMediaWithProject
   showClientLink?: boolean
   dark?: boolean
+  autoActivate?: boolean
 }) {
   const providerLabel = video.embed_provider
     ? getVideoProviderLabel(video.embed_provider)
@@ -43,12 +45,16 @@ export function FeaturedVideoCard({
     <article
       className={
         dark
-          ? 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/10 bg-[#12151c] p-4 text-white'
-          : 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-black/[0.07] bg-white p-4 text-[#0a0b0d] shadow-xs'
+          ? 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/10 bg-[#0d1016] p-3.5 text-white transition-all duration-300 hover:-translate-y-1 hover:border-[#00d26a]/45'
+          : 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-black/[0.07] bg-white p-4 text-[#0a0b0d] shadow-xs transition-all duration-300 hover:-translate-y-1'
       }
     >
       <div>
-        <VideoEmbedPlayer media={video} />
+        <VideoEmbedPlayer
+          media={video}
+          dark={dark}
+          autoActivate={autoActivate}
+        />
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex flex-wrap items-center gap-1.5">

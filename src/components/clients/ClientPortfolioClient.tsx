@@ -8,12 +8,12 @@ import {
   Film,
   Image as ImageIcon,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { FeaturedVideoCard } from '@/components/clients/FeaturedVideoCard'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
+import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import type { PortfolioMediaFilter } from '@/lib/schemas/project'
 import type { ClientDetailData } from '@/lib/server/public.functions'
@@ -185,34 +185,14 @@ export function ClientPortfolioClient({ data }: { data: ClientDetailData }) {
 
         {/* Client Featured / Viral Videos */}
         {featuredVideos.length > 0 && (
-          <section className="mt-12 rounded-[28px] bg-[#0a0b0d] p-7 text-white sm:p-10">
-            <div className="flex flex-col justify-between gap-3 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
-              <div>
-                <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#b8ff3b]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#00d26a]" />
-                  Featured Campaigns
-                </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-                  High-performing works for {client.name}
-                </h2>
-              </div>
-              <span className="font-mono text-xs text-neutral-400">
-                {featuredVideos.length} featured video
-                {featuredVideos.length === 1 ? '' : 's'}
-              </span>
-            </div>
-
-            <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {featuredVideos.map((video) => (
-                <FeaturedVideoCard
-                  key={video.id}
-                  video={video}
-                  showClientLink={false}
-                  dark
-                />
-              ))}
-            </div>
-          </section>
+          <ReelsGallery
+            videos={featuredVideos}
+            eyebrow="Featured Campaigns"
+            heading={`High-performing works for ${client.name}`}
+            description="Official Instagram Reel embeds and motion productions with studio-verified performance insights."
+            showClientLinks={false}
+            className="mt-12"
+          />
         )}
 
         {/* Filters & Search Bar */}

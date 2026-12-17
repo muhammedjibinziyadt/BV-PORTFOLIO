@@ -14,8 +14,8 @@ import {
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
+import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
-import { VideoShowcaseCard } from '@/components/portfolio/VideoShowcaseCard'
 import {
   PORTFOLIO_PAGE_SIZE,
   type PortfolioMediaFilter,
@@ -489,28 +489,14 @@ export function PortfolioCatalogClient({
 
         {/* Motion & Reels Gallery */}
         {showcaseVideos.length > 0 && (
-          <section className="mt-20 border-t border-black/[0.06] pt-14">
-            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-              <div>
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
-                  Motion &amp; Social Reels
-                </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#0a0b0d] sm:text-4xl">
-                  External video &amp; reel gallery.
-                </h2>
-              </div>
-              <span className="font-mono text-xs text-[#6b7280]">
-                {showcaseVideos.length} video
-                {showcaseVideos.length === 1 ? '' : 's'}
-              </span>
-            </div>
-
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {showcaseVideos.map((video) => (
-                <VideoShowcaseCard key={video.id} video={video} />
-              ))}
-            </div>
-          </section>
+          <ReelsGallery
+            videos={showcaseVideos}
+            eyebrow="Motion & Social Reels"
+            heading="External video & reel gallery."
+            description="Official vertical Instagram Reels, YouTube Shorts, and campaign motion embeds in horizontal showcase flow."
+            showClientLinks
+            className="mt-20"
+          />
         )}
       </main>
 

@@ -441,7 +441,7 @@ export function AdminVideosClient({
                     Detected: {detected.fallback.providerLabel}
                   </span>
                   <span className="font-mono text-[11px] text-neutral-400">
-                    ID: {detected.embedId} &bull; Ratio:{' '}
+                    Shortcode / ID: {detected.embedId} &bull; Ratio:{' '}
                     {detected.defaultAspectRatio}
                   </span>
                 </div>
@@ -597,6 +597,9 @@ export function AdminVideosClient({
               {detected ? (
                 <div className="mt-3">
                   <VideoEmbedPlayer
+                    key={`${detected.provider}-${detected.embedId}`}
+                    dark
+                    autoActivate
                     media={{
                       id: 'live-preview',
                       project_id: projectId || 'preview',
@@ -988,7 +991,7 @@ export function AdminVideosClient({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <VideoEmbedPlayer media={previewVideo} />
+            <VideoEmbedPlayer media={previewVideo} dark autoActivate />
           </div>
         </div>
       )}

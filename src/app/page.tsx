@@ -6,11 +6,11 @@ import { SiteHeader } from '@/components/layout/SiteHeader'
 import { FannedProjectDeck } from '@/components/portfolio/FannedProjectDeck'
 import { FeaturedBannerSlider } from '@/components/portfolio/FeaturedBannerSlider'
 import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
+import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import { Reveal } from '@/components/portfolio/Reveal'
 import { SpotlightMosaic } from '@/components/portfolio/SpotlightMosaic'
 import { VideoEmbedPlayer } from '@/components/portfolio/VideoEmbedPlayer'
-import { VideoShowcaseCard } from '@/components/portfolio/VideoShowcaseCard'
 import {
   buildNextMetadata,
   buildOrganizationJsonLd,
@@ -495,29 +495,22 @@ export default async function HomePage() {
         {showcaseVideos.length > 0 && (
           <section className="border-t border-black/[0.06] py-16 sm:py-24">
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
-                    Motion &amp; Reels
-                  </p>
-                  <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#0a0b0d] sm:text-4xl">
-                    Featured video productions.
-                  </h2>
-                </div>
-                <Link
-                  href="/portfolio"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0a0b0d] hover:text-[#00a854]"
-                >
-                  <span>Explore Full Showcase</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {showcaseVideos.slice(0, 3).map((video) => (
-                  <VideoShowcaseCard key={video.id} video={video} />
-                ))}
-              </div>
+              <ReelsGallery
+                videos={showcaseVideos}
+                eyebrow="Motion & Reels"
+                heading="Featured video productions."
+                description="Official Instagram Reel embeds and motion highlights selected from published studio works."
+                showClientLinks={false}
+                rightSlot={
+                  <Link
+                    href="/portfolio"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#b8ff3b] transition-colors hover:border-[#00d26a] hover:bg-white/10"
+                  >
+                    <span>Explore All</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+              />
             </div>
           </section>
         )}

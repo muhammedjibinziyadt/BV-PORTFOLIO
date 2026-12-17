@@ -1090,10 +1090,66 @@ export function AdminClientsClient({
                         className="mt-1 w-full rounded-lg border border-white/10 bg-[#0c0e12] px-3 py-2 text-xs text-white focus:border-[#00d26a] focus:outline-none"
                       />
                       {detectedVideo && (
-                        <p className="mt-1 text-[11px] text-[#00d26a]">
-                          Detected: {detectedVideo.fallback.providerLabel} (
-                          {detectedVideo.embedId})
-                        </p>
+                        <div className="mt-2 space-y-3">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-medium text-[#00d26a]">
+                              Detected: {detectedVideo.fallback.providerLabel}
+                            </span>
+                            <span className="font-mono text-neutral-300">
+                              Shortcode / ID: {detectedVideo.embedId}
+                            </span>
+                          </div>
+                          <div className="max-w-[300px]">
+                            <VideoEmbedPlayer
+                              key={`${detectedVideo.provider}-${detectedVideo.embedId}`}
+                              dark
+                              autoActivate
+                              media={{
+                                id: 'client-live-preview',
+                                project_id: selectedClient.id,
+                                client_id: selectedClient.id,
+                                media_type: 'video',
+                                media_role: 'gallery',
+                                media_url: detectedVideo.canonicalUrl,
+                                original_url: detectedVideo.originalUrl,
+                                embed_url: detectedVideo.embedUrl,
+                                thumbnail_url:
+                                  videoThumbUrl.trim() ||
+                                  detectedVideo.suggestedThumbnailUrl,
+                                embed_provider: detectedVideo.provider,
+                                embed_id: detectedVideo.embedId,
+                                title: videoTitle.trim() || null,
+                                description: videoDesc.trim() || null,
+                                category_id: videoCategoryId || null,
+                                show_in_portfolio: videoShowPortfolio,
+                                show_in_client_showcase: videoShowClient,
+                                show_in_featured_works: videoShowFeatured,
+                                featured: videoShowFeatured,
+                                status: videoStatus,
+                                verified_views: null,
+                                verified_likes: null,
+                                verified_comments: null,
+                                followers_gained: null,
+                                metrics_measured_at: null,
+                                metrics_verified_by: null,
+                                storage_path: null,
+                                mime_type: null,
+                                file_size: null,
+                                width: null,
+                                height: null,
+                                alt_text: null,
+                                caption: videoTitle.trim() || null,
+                                display_order: 0,
+                                metadata: {
+                                  embedUrl: detectedVideo.embedUrl,
+                                  defaultAspectRatio:
+                                    detectedVideo.defaultAspectRatio,
+                                },
+                                created_at: new Date().toISOString(),
+                              }}
+                            />
+                          </div>
+                        </div>
                       )}
                       {videoUrlError && (
                         <p className="mt-1 text-[11px] text-red-400">
@@ -1728,7 +1784,7 @@ export function AdminClientsClient({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <VideoEmbedPlayer media={previewVideo} />
+            <VideoEmbedPlayer media={previewVideo} dark autoActivate />
           </div>
         </div>
       )}

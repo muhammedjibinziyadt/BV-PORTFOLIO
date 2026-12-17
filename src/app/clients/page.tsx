@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ArrowLeft, ArrowUpRight, Film, Sparkles } from 'lucide-react'
-import { FeaturedVideoCard } from '@/components/clients/FeaturedVideoCard'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
+import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import { buildNextMetadata, truncateSeoDescription } from '@/lib/seo/metadata'
 import { fetchClientsShowcaseData } from '@/lib/server/public.functions'
@@ -216,32 +216,15 @@ export default async function ClientsShowcasePage() {
 
         {/* Featured / Viral Works Showcase (Strictly scoped inside /clients showcase) */}
         {featuredVideos.length > 0 && (
-          <section
+          <ReelsGallery
             id="featured-viral-works"
-            className="mt-20 overflow-hidden rounded-[32px] bg-[#0a0b0d] p-7 text-white sm:p-12"
-          >
-            <div className="flex flex-col justify-between gap-4 border-b border-white/10 pb-8 sm:flex-row sm:items-end">
-              <div>
-                <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#b8ff3b]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
-                  Featured &amp; High-Performing Works
-                </p>
-                <h2 className="mt-2.5 text-3xl font-semibold tracking-tight sm:text-4xl">
-                  Verified campaign highlights.
-                </h2>
-              </div>
-              <p className="max-w-sm text-xs leading-relaxed text-neutral-400">
-                Selected client reels and promotional videos curated by our
-                studio with verified performance metrics.
-              </p>
-            </div>
-
-            <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {featuredVideos.map((video) => (
-                <FeaturedVideoCard key={video.id} video={video} dark />
-              ))}
-            </div>
-          </section>
+            videos={featuredVideos}
+            eyebrow="Featured & High-Performing Works"
+            heading="Verified campaign highlights."
+            description="Selected client reels and promotional videos curated by our studio with official Instagram embeds and verified metrics."
+            showClientLinks
+            className="mt-20"
+          />
         )}
       </main>
 
