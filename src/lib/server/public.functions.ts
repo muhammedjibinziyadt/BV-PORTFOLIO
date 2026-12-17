@@ -213,7 +213,7 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
         limit: 18,
         offset: 0,
       }),
-      listPublishedShowcaseVideos(supabase, 6),
+      listPublishedShowcaseVideos(supabase, 15),
     ])
 
     return {
@@ -268,7 +268,7 @@ export async function fetchPortfolioPageData(input?: {
           limit: data.limit ?? PORTFOLIO_PAGE_SIZE,
           offset: data.offset ?? 0,
         }),
-        listPublishedShowcaseVideos(supabase, 6),
+        listPublishedShowcaseVideos(supabase, 15),
       ])
 
     return {

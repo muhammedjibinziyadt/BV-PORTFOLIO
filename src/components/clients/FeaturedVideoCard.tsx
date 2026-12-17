@@ -45,7 +45,7 @@ export function FeaturedVideoCard({
     <article
       className={
         dark
-          ? 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/10 bg-[#0d1016] p-3.5 text-white transition-all duration-300 hover:-translate-y-1 hover:border-[#00d26a]/45'
+          ? 'flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/10 bg-[#0d1016] text-white shadow-[0_24px_60px_-24px_rgba(0,0,0,0.85)] transition-all duration-300'
           : 'flex flex-col justify-between overflow-hidden rounded-[24px] border border-black/[0.07] bg-white p-4 text-[#0a0b0d] shadow-xs transition-all duration-300 hover:-translate-y-1'
       }
     >
@@ -54,9 +54,16 @@ export function FeaturedVideoCard({
           media={video}
           dark={dark}
           autoActivate={autoActivate}
+          className={dark ? 'rounded-none border-0 shadow-none' : undefined}
         />
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div
+          className={
+            dark
+              ? 'mt-3 flex flex-wrap items-center justify-between gap-2 px-3.5'
+              : 'mt-4 flex flex-wrap items-center justify-between gap-2 px-1'
+          }
+        >
           <div className="flex flex-wrap items-center gap-1.5">
             {showClientLink && video.client && (
               <Link
@@ -95,7 +102,7 @@ export function FeaturedVideoCard({
           )}
         </div>
 
-        {(video.title || video.caption) && (
+        {(video.title || video.caption) && !dark && (
           <h3 className="mt-2.5 px-1 text-sm font-semibold leading-snug">
             {video.title || video.caption}
           </h3>
@@ -104,12 +111,15 @@ export function FeaturedVideoCard({
           <p
             className={
               dark
-                ? 'mt-1 line-clamp-2 px-1 text-xs text-neutral-400'
+                ? 'mt-1.5 line-clamp-2 px-3.5 text-xs text-neutral-400'
                 : 'mt-1 line-clamp-2 px-1 text-xs text-[#6b7280]'
             }
           >
             {video.description}
           </p>
+        )}
+        {dark && !hasMetrics && !video.metrics_measured_at && (
+          <div className="h-3" />
         )}
       </div>
 
@@ -118,7 +128,7 @@ export function FeaturedVideoCard({
         <div
           className={
             dark
-              ? 'mt-4 border-t border-white/10 pt-3'
+              ? 'mt-3 border-t border-white/10 px-3.5 pb-3.5 pt-3'
               : 'mt-4 border-t border-black/[0.06] pt-3'
           }
         >

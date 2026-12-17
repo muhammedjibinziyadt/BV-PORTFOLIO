@@ -28,17 +28,19 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
         Skip to main content
       </a>
       <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-5 sm:px-8">
-        {/* Brand Wordmark */}
+        {/* Brand Logo */}
         <Link
           href="/"
-          className="group inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-[#0a0b0d]"
+          aria-label={brandName}
+          className="group inline-flex items-center"
         >
-          <span className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-[#0a0b0d] text-white transition-transform duration-300 group-hover:scale-105">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#00d26a]" />
-          </span>
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">
-            {brandName}
-          </span>
+          <img
+            src="/images/betroverse-logo.png"
+            alt={brandName}
+            width={266}
+            height={121}
+            className="h-9 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+          />
         </Link>
 
         {/* Desktop Navigation */}

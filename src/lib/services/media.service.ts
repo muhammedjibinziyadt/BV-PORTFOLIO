@@ -109,37 +109,52 @@ export async function listVideoMediaLibrary(
 
 export async function listPublishedShowcaseVideos(
   supabase: SupabaseClient<Database>,
-  limit = 6,
+  limit = 15,
 ): Promise<ProjectMediaWithProject[]> {
-  const { data, error } = await supabase
-    .from('project_media')
-    .select('*, projects!inner(id, title, slug, status), categories(*), clients(id, name, slug, logo_url)')
-    .eq('media_type', 'video')
-    .eq('status', 'published')
-    .eq('show_in_portfolio', true)
-    .eq('projects.status', 'published')
-    .order('featured', { ascending: false })
-    .order('display_order', { ascending: true })
-    .order('created_at', { ascending: false })
-    .limit(limit)
+  const [{ data, error }, { data: clientRows }] = await Promise.all([
+    supabase
+      .from('project_media')
+      .select('*, projects!inner(id, title, slug, status, client_id), categories(*)')
+      .eq('media_type', 'video')
+      .eq('status', 'published')
+      .eq('show_in_portfolio', true)
+      .eq('projects.status', 'published')
+      .order('featured', { ascending: false })
+      .order('display_order', { ascending: true })
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    supabase.from('clients').select('id, name, slug, logo_url'),
+  ])
 
   if (error) {
     return []
   }
 
+  const clientMap = new Map((clientRows ?? []).map((c) => [c.id, c]))
+
   type JoinedRow = ProjectMedia & {
-    projects: { id: string; title: string; slug: string; status: string } | null
+    projects: {
+      id: string
+      title: string
+      slug: string
+      status: string
+      client_id: string | null
+    } | null
     categories: Category | null
-    clients: { id: string; name: string; slug: string; logo_url: string | null } | null
   }
 
   return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, clients, ...media } = row
+    const { projects, categories, ...media } = row
+    const resolvedClientId = media.client_id ?? projects?.client_id ?? null
+    const resolvedClient = resolvedClientId
+      ? clientMap.get(resolvedClientId) ?? null
+      : null
     return {
       ...media,
+      client_id: resolvedClientId,
       project: projects ?? null,
       category: categories ?? null,
-      client: clients ?? null,
+      client: resolvedClient,
     }
   })
 }
@@ -371,11 +386,21 @@ export async function addProjectVideoEmbed(
   const cleanCaption = sanitizeTextMetadata(d.caption) ?? cleanTitle
   const isFeaturedWork = d.show_in_featured_works ?? d.featured
 
+  let resolvedClientId = d.client_id ?? null
+  if (!resolvedClientId && d.project_id) {
+    const { data: parentProject } = await supabase
+      .from('projects')
+      .select('client_id')
+      .eq('id', d.project_id)
+      .maybeSingle()
+    resolvedClientId = parentProject?.client_id ?? null
+  }
+
   const { data, error } = await supabase
     .from('project_media')
     .insert({
       project_id: d.project_id,
-      client_id: d.client_id ?? null,
+      client_id: resolvedClientId,
       media_type: 'video',
       media_role: d.media_role,
       media_url: resolvedEmbed.canonicalUrl,

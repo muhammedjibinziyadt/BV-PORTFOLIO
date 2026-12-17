@@ -16,14 +16,15 @@ export function SiteFooter({
         <div className="grid gap-12 lg:grid-cols-12">
           {/* Brand Statement */}
           <div className="lg:col-span-5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0a0b0d]">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#00d26a]" />
-              </span>
-              <span className="text-base font-semibold tracking-tight text-[#0a0b0d]">
-                {siteSettings.brand_name}
-              </span>
-            </div>
+            <Link href="/" aria-label={siteSettings.brand_name} className="inline-flex items-center">
+              <img
+                src="/images/betroverse-logo.png"
+                alt={siteSettings.brand_name}
+                width={266}
+                height={121}
+                className="h-10 w-auto object-contain"
+              />
+            </Link>
             <p className="mt-6 text-2xl font-semibold tracking-[-0.02em] text-[#0a0b0d]">
               {siteSettings.tagline}
             </p>
