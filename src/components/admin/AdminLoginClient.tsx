@@ -31,7 +31,12 @@ export function AdminLoginClient({
     setError(null)
     setSubmitting(true)
     try {
-      await unwrapAction(adminSignInFn({ data: { email, password } }))
+      const normalizedEmail = email.includes('@')
+        ? email.trim()
+        : `${email.trim().toLowerCase()}@betroverse.com`
+      await unwrapAction(
+        adminSignInFn({ data: { email: normalizedEmail, password } }),
+      )
       router.push('/admin')
       router.refresh()
     } catch (err) {
@@ -73,15 +78,16 @@ export function AdminLoginClient({
               htmlFor="admin-email"
               className="block text-xs font-medium text-neutral-300"
             >
-              Admin Email
+              Username or Email
             </label>
             <input
               id="admin-email"
-              type="email"
+              type="text"
+              autoComplete="username"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@betroverse.com"
+              placeholder="BV-PORTFOLIO"
               className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0c0e12] px-3 py-2 text-sm text-white placeholder:text-neutral-500 focus:border-[#00d26a] focus:outline-none"
             />
           </div>
