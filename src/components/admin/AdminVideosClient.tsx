@@ -316,30 +316,12 @@ export function AdminVideosClient({
   const handleToggleFeatured = async (item: ProjectMediaWithProject) => {
     setBusyId(item.id)
     try {
-      const nextFeatured = !item.featured
       await unwrapAction(
         adminUpdateMediaFn({
-          data: {
-            id: item.id,
-            data: {
-              featured: nextFeatured,
-              show_in_featured_works: nextFeatured,
-            },
-          },
+          data: { id: item.id, data: { featured: !item.featured } },
         }),
       )
-      notify(
-        'success',
-        nextFeatured
-          ? 'Video marked as Featured for public showcases.'
-          : 'Video removed from Featured.',
-      )
       router.refresh()
-    } catch (err) {
-      notify(
-        'error',
-        err instanceof Error ? err.message : 'Failed to toggle featured state.',
-      )
     } finally {
       setBusyId(null)
     }

@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Film, Layers, Sparkles } from 'lucide-react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
+import { FannedProjectDeck } from '@/components/portfolio/FannedProjectDeck'
 import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
-import { HeroReelsShowcase } from '@/components/portfolio/HeroReelsShowcase'
+import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import { ResponsiveImage } from '@/components/portfolio/ResponsiveImage'
 import { Reveal } from '@/components/portfolio/Reveal'
 import { SpotlightMosaic } from '@/components/portfolio/SpotlightMosaic'
@@ -52,13 +53,11 @@ export default async function HomePage() {
     featuredProjects,
     projects,
     showcaseVideos,
-    heroReels,
   } = await fetchShowcaseHomeData()
 
   const heroProjects = featuredProjects.length > 0 ? featuredProjects : projects
   const selectedWorks = projects.slice(0, 4)
   const firstVideoMedia =
-    heroReels[0] ??
     showcaseVideos[0] ??
     projects.flatMap((p) => p.media).find((m) => m.media_type === 'video')
 
@@ -91,8 +90,8 @@ export default async function HomePage() {
               </span>
             </h1>
 
-            {/* Hero Instagram Reels Showcase (Replaced Fanned Card Stack) */}
-            <HeroReelsShowcase reels={heroReels} projects={heroProjects} />
+            {/* Signature Fanned Project Deck */}
+            <FannedProjectDeck projects={heroProjects} />
 
             <p className="mx-auto mt-10 max-w-md text-sm leading-relaxed text-[#6b7280] sm:text-[15px]">
               {siteSettings.hero_description}
@@ -356,6 +355,30 @@ export default async function HomePage() {
           <section className="py-12 sm:py-20">
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
               <SpotlightMosaic projects={projects} />
+            </div>
+          </section>
+        )}
+
+        {/* 7b. FEATURED VIDEO & REEL SHOWCASE */}
+        {showcaseVideos.length > 0 && (
+          <section className="border-t border-black/[0.06] py-16 sm:py-24">
+            <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
+              <ReelsGallery
+                videos={showcaseVideos}
+                eyebrow="Motion & Reels"
+                heading="Featured video productions."
+                description="Official Instagram Reel embeds and motion highlights selected from published studio works."
+                showClientLinks={false}
+                rightSlot={
+                  <Link
+                    href="/portfolio"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-semibold text-[#b8ff3b] transition-colors hover:border-[#00d26a] hover:bg-white/10"
+                  >
+                    <span>Explore All</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+              />
             </div>
           </section>
         )}

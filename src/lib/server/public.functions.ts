@@ -18,7 +18,6 @@ import {
   listActiveCategories,
   listFeaturedClientVideos,
   listFeaturedProjects,
-  listHeroFeaturedInstagramReels,
   listPublicClientsWithStats,
   listPublishedProjects,
   listPublishedShowcaseVideos,
@@ -35,7 +34,6 @@ export interface ShowcaseHomeData {
   featuredProjects: ProjectWithRelations[]
   projects: ProjectWithRelations[]
   showcaseVideos: ProjectMediaWithProject[]
-  heroReels: ProjectMediaWithProject[]
 }
 
 export interface PortfolioPageData {
@@ -194,7 +192,6 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects: [],
       projects: [],
       showcaseVideos: [],
-      heroReels: [],
     }
   }
 
@@ -206,7 +203,6 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects,
       projects,
       showcaseVideos,
-      heroReels,
     ] = await Promise.all([
       getSiteSettings(supabase),
       listActiveCategories(supabase),
@@ -218,7 +214,6 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
         offset: 0,
       }),
       listPublishedShowcaseVideos(supabase, 15),
-      listHeroFeaturedInstagramReels(supabase, 15),
     ])
 
     return {
@@ -228,7 +223,6 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects,
       projects,
       showcaseVideos,
-      heroReels,
     }
   } catch {
     return {
@@ -238,7 +232,6 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       featuredProjects: [],
       projects: [],
       showcaseVideos: [],
-      heroReels: [],
     }
   }
 }
