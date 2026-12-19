@@ -1,5 +1,7 @@
 'use server'
 
+import { unstable_cache } from 'next/cache'
+import { cache } from 'react'
 import type {
   Category,
   Client,
@@ -8,9 +10,9 @@ import type {
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
+import { DEFAULT_SITE_SETTINGS } from '@/lib/constants/siteSettings'
 import { isMongoConfigured } from '@/lib/mongodb'
 import {
-  DEFAULT_SITE_SETTINGS,
   getCurrentAdminSession,
   getProjectBySlugForAdminPreview,
   getPublicClientPortfolio,
@@ -28,6 +30,8 @@ import {
   type ProjectMediaWithProject,
 } from '@/lib/services'
 import { PORTFOLIO_PAGE_SIZE, projectFilterSchema } from '@/lib/schemas'
+
+const PUBLIC_CACHE_TAG = 'betroverse-public'
 
 export interface ShowcaseHomeData {
   configured: boolean
@@ -86,58 +90,57 @@ export interface ClientDetailData {
   categories: Category[]
 }
 
-export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
-  if (!isMongoConfigured()) {
-    return {
-      configured: false,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      clients: [],
-      featuredVideos: [],
-    }
-  }
-
-  try {
+const getCachedClientsShowcase = unstable_cache(
+  async (): Promise<ClientsShowcaseData> => {
     const [siteSettings, clients, featuredVideos] = await Promise.all([
       getSiteSettings(),
       listPublicClientsWithStats(),
       listFeaturedClientVideos(16),
     ])
-
     return {
       configured: true,
       siteSettings,
       clients,
       featuredVideos,
     }
-  } catch {
-    return {
-      configured: true,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      clients: [],
-      featuredVideos: [],
+  },
+  ['public-clients-showcase'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchClientsShowcaseData = cache(
+  async (): Promise<ClientsShowcaseData> => {
+    if (!isMongoConfigured()) {
+      return {
+        configured: false,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        clients: [],
+        featuredVideos: [],
+      }
     }
-  }
+
+    try {
+      return await getCachedClientsShowcase()
+    } catch {
+      return {
+        configured: true,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        clients: [],
+        featuredVideos: [],
+      }
+    }
+  },
+)
+
+export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
+  return _fetchClientsShowcaseData()
 }
 
-export async function fetchClientPortfolioData(input: {
-  slug: string
-}): Promise<ClientDetailData> {
-  if (!isMongoConfigured() || !input.slug) {
-    return {
-      configured: isMongoConfigured(),
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      client: null,
-      projects: [],
-      mediaItems: [],
-      featuredVideos: [],
-      categories: [],
-    }
-  }
-
-  try {
+const getCachedClientPortfolio = unstable_cache(
+  async (slug: string): Promise<ClientDetailData> => {
     const [siteSettings, portfolio] = await Promise.all([
       getSiteSettings(),
-      getPublicClientPortfolio(input.slug),
+      getPublicClientPortfolio(slug),
     ])
 
     if (!portfolio) {
@@ -161,42 +164,68 @@ export async function fetchClientPortfolioData(input: {
       featuredVideos: portfolio.featuredVideos,
       categories: portfolio.categories,
     }
-  } catch {
-    return {
-      configured: true,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      client: null,
-      projects: [],
-      mediaItems: [],
-      featuredVideos: [],
-      categories: [],
+  },
+  ['public-client-detail'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchClientPortfolioData = cache(
+  async (slug: string): Promise<ClientDetailData> => {
+    if (!isMongoConfigured() || !slug) {
+      return {
+        configured: isMongoConfigured(),
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        client: null,
+        projects: [],
+        mediaItems: [],
+        featuredVideos: [],
+        categories: [],
+      }
     }
-  }
+
+    try {
+      return await getCachedClientPortfolio(slug)
+    } catch {
+      return {
+        configured: true,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        client: null,
+        projects: [],
+        mediaItems: [],
+        featuredVideos: [],
+        categories: [],
+      }
+    }
+  },
+)
+
+export async function fetchClientPortfolioData(input: {
+  slug: string
+}): Promise<ClientDetailData> {
+  return _fetchClientPortfolioData(input.slug)
 }
 
-export async function fetchSiteSettingsFn(): Promise<SiteSettings> {
+const getCachedSiteSettings = unstable_cache(
+  async () => getSiteSettings(),
+  ['public-site-settings'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchSiteSettingsFn = cache(async (): Promise<SiteSettings> => {
   if (!isMongoConfigured()) return DEFAULT_SITE_SETTINGS
   try {
-    return await getSiteSettings()
+    return await getCachedSiteSettings()
   } catch {
     return DEFAULT_SITE_SETTINGS
   }
+})
+
+export async function fetchSiteSettingsFn(): Promise<SiteSettings> {
+  return _fetchSiteSettingsFn()
 }
 
-export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
-  if (!isMongoConfigured()) {
-    return {
-      configured: false,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      categories: [],
-      featuredProjects: [],
-      projects: [],
-      showcaseVideos: [],
-      heroVideos: [],
-    }
-  }
-
-  try {
+const getCachedShowcaseHomeData = unstable_cache(
+  async (): Promise<ShowcaseHomeData> => {
     const siteSettings = await getSiteSettings()
     const maxHeroActive = siteSettings.hero_max_active_videos ?? 5
     const [
@@ -227,37 +256,48 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       showcaseVideos,
       heroVideos,
     }
-  } catch {
-    return {
-      configured: true,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      categories: [],
-      featuredProjects: [],
-      projects: [],
-      showcaseVideos: [],
-      heroVideos: [],
+  },
+  ['public-home-showcase'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchShowcaseHomeData = cache(
+  async (): Promise<ShowcaseHomeData> => {
+    if (!isMongoConfigured()) {
+      return {
+        configured: false,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        categories: [],
+        featuredProjects: [],
+        projects: [],
+        showcaseVideos: [],
+        heroVideos: [],
+      }
     }
-  }
+
+    try {
+      return await getCachedShowcaseHomeData()
+    } catch {
+      return {
+        configured: true,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        categories: [],
+        featuredProjects: [],
+        projects: [],
+        showcaseVideos: [],
+        heroVideos: [],
+      }
+    }
+  },
+)
+
+export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
+  return _fetchShowcaseHomeData()
 }
 
-export async function fetchPortfolioPageData(input?: {
-  data?: unknown
-}): Promise<PortfolioPageData> {
-  const data = portfolioQueryValidator.parse(input?.data ?? {})
-
-  if (!isMongoConfigured()) {
-    return {
-      configured: false,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      categories: [],
-      projects: [],
-      totalCount: 0,
-      hasMore: false,
-      showcaseVideos: [],
-    }
-  }
-
-  try {
+const getCachedPortfolioPage = unstable_cache(
+  async (queryKey: string): Promise<PortfolioPageData> => {
+    const data = portfolioQueryValidator.parse(JSON.parse(queryKey))
     const [siteSettings, categories, paginated, showcaseVideos] =
       await Promise.all([
         getSiteSettings(),
@@ -283,9 +323,37 @@ export async function fetchPortfolioPageData(input?: {
       hasMore: paginated.hasMore,
       showcaseVideos,
     }
-  } catch {
+  },
+  ['public-portfolio-page'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchPortfolioPageData = cache(
+  async (normalizedKey: string): Promise<PortfolioPageData> => {
+    try {
+      return await getCachedPortfolioPage(normalizedKey)
+    } catch {
+      return {
+        configured: true,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        categories: [],
+        projects: [],
+        totalCount: 0,
+        hasMore: false,
+        showcaseVideos: [],
+      }
+    }
+  },
+)
+
+export async function fetchPortfolioPageData(input?: {
+  data?: unknown
+}): Promise<PortfolioPageData> {
+  const data = portfolioQueryValidator.parse(input?.data ?? {})
+
+  if (!isMongoConfigured()) {
     return {
-      configured: true,
+      configured: false,
       siteSettings: DEFAULT_SITE_SETTINGS,
       categories: [],
       projects: [],
@@ -294,6 +362,17 @@ export async function fetchPortfolioPageData(input?: {
       showcaseVideos: [],
     }
   }
+
+  const normalizedKey = JSON.stringify({
+    categorySlug: data.categorySlug ?? null,
+    mediaType: data.mediaType ?? 'all',
+    search: data.search ?? null,
+    featured: data.featured ?? null,
+    sort: data.sort ?? 'custom',
+    limit: data.limit ?? PORTFOLIO_PAGE_SIZE,
+    offset: data.offset ?? 0,
+  })
+  return _fetchPortfolioPageData(normalizedKey)
 }
 
 export async function fetchMorePortfolioProjects(input: {
@@ -332,45 +411,18 @@ export async function fetchMorePortfolioProjects(input: {
   }
 }
 
-export async function fetchProjectDetailData(input: {
-  data: { slug?: string; preview?: boolean }
-}): Promise<ProjectDetailData> {
-  const slug = String(input?.data?.slug ?? '')
-  const preview = Boolean(input?.data?.preview)
-
-  if (!isMongoConfigured() || !slug) {
-    return {
-      configured: isMongoConfigured(),
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      isAdminPreview: false,
-      project: null,
-      relatedProjects: [],
-    }
-  }
-
-  try {
-    const siteSettings = await getSiteSettings()
-
-    let isAdminPreview = false
-    let project: ProjectWithRelations | null = null
-
-    if (preview) {
-      const adminSession = await getCurrentAdminSession()
-      if (adminSession) {
-        isAdminPreview = true
-        project = await getProjectBySlugForAdminPreview(slug)
-      }
-    }
-
-    if (!project) {
-      project = await getPublishedProjectBySlug(slug)
-    }
+const getCachedPublishedProjectDetail = unstable_cache(
+  async (slug: string): Promise<ProjectDetailData> => {
+    const [siteSettings, project] = await Promise.all([
+      getSiteSettings(),
+      getPublishedProjectBySlug(slug),
+    ])
 
     if (!project) {
       return {
         configured: true,
         siteSettings,
-        isAdminPreview,
+        isAdminPreview: false,
         project: null,
         relatedProjects: [],
       }
@@ -389,17 +441,85 @@ export async function fetchProjectDetailData(input: {
     return {
       configured: true,
       siteSettings,
-      isAdminPreview,
+      isAdminPreview: false,
       project,
       relatedProjects,
     }
-  } catch {
-    return {
-      configured: true,
-      siteSettings: DEFAULT_SITE_SETTINGS,
-      isAdminPreview: false,
-      project: null,
-      relatedProjects: [],
+  },
+  ['public-project-detail'],
+  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+)
+
+const _fetchProjectDetailData = cache(
+  async (slug: string, preview: boolean): Promise<ProjectDetailData> => {
+    if (!isMongoConfigured() || !slug) {
+      return {
+        configured: isMongoConfigured(),
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        isAdminPreview: false,
+        project: null,
+        relatedProjects: [],
+      }
     }
-  }
+
+    try {
+      if (!preview) {
+        return await getCachedPublishedProjectDetail(slug)
+      }
+
+      const [siteSettings, adminSession] = await Promise.all([
+        getCachedSiteSettings(),
+        getCurrentAdminSession(),
+      ])
+
+      if (!adminSession) {
+        return await getCachedPublishedProjectDetail(slug)
+      }
+
+      const project = await getProjectBySlugForAdminPreview(slug)
+      if (!project) {
+        return {
+          configured: true,
+          siteSettings,
+          isAdminPreview: true,
+          project: null,
+          relatedProjects: [],
+        }
+      }
+
+      const candidates = await listPublishedProjects({
+        categoryId: project.category_id ?? undefined,
+        limit: 4,
+        offset: 0,
+      })
+
+      const relatedProjects = candidates
+        .filter((item) => item.id !== project.id)
+        .slice(0, 3)
+
+      return {
+        configured: true,
+        siteSettings,
+        isAdminPreview: true,
+        project,
+        relatedProjects,
+      }
+    } catch {
+      return {
+        configured: true,
+        siteSettings: DEFAULT_SITE_SETTINGS,
+        isAdminPreview: false,
+        project: null,
+        relatedProjects: [],
+      }
+    }
+  },
+)
+
+export async function fetchProjectDetailData(input: {
+  data: { slug?: string; preview?: boolean }
+}): Promise<ProjectDetailData> {
+  const slug = String(input?.data?.slug ?? '')
+  const preview = Boolean(input?.data?.preview)
+  return _fetchProjectDetailData(slug, preview)
 }

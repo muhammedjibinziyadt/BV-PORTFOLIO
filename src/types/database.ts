@@ -223,5 +223,6 @@ export type ProjectMediaUpdate = Partial<ProjectMedia>
 
 export type ProjectWithRelations = Project & {
   category: Category | null
+  client?: Client | null
   media: ProjectMedia[]
 }

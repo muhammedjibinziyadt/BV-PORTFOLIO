@@ -241,7 +241,16 @@ const SEED_CATEGORIES: Array<Omit<Category, 'id' | 'created_at'>> = [
   },
 ]
 
+const BOOTSTRAP_VERSION = 2
+
 export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
+  // Fast path: skip 20+ index/seed checks once this cluster has been bootstrapped
+  const metaColl = db.collection<{ _id: string; version: number; updated_at: string }>('system_meta')
+  const bootstrapMarker = await metaColl.findOne({ _id: 'bootstrap_v2' }).catch(() => null)
+  if (bootstrapMarker?.version === BOOTSTRAP_VERSION) {
+    return
+  }
+
   // 1. Create performance & uniqueness indexes safely (idempotent)
   await Promise.all([
     db.collection('admin_profiles').createIndex({ id: 1 }, { unique: true }),
@@ -391,4 +400,13 @@ export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
         .catch(() => undefined)
     }
   }
+
+  // 6. Mark bootstrap complete so subsequent cold starts skip 20+ Atlas index round-trips
+  await metaColl
+    .updateOne(
+      { _id: 'bootstrap_v2' },
+      { $set: { version: BOOTSTRAP_VERSION, updated_at: now } },
+      { upsert: true },
+    )
+    .catch(() => undefined)
 }

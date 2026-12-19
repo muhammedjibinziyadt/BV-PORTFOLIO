@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { AdminProfile } from '@/types/database'
 import { adminSignInSchema, type AdminSignInInput } from '@/lib/schemas/auth'
 import {
@@ -35,31 +36,37 @@ function toAdminProfile(doc: AdminProfileDoc): AdminProfile {
   }
 }
 
-export async function getCurrentAdminSession(): Promise<AdminSession | null> {
-  if (!isMongoConfigured()) return null
-  const token = await getAdminSessionCookie()
-  if (!token) return null
+/**
+ * Memoized per SSR request / server action so multiple admin service calls
+ * within the same request only check the cookie and admin_profiles once.
+ */
+export const getCurrentAdminSession = cache(
+  async (): Promise<AdminSession | null> => {
+    if (!isMongoConfigured()) return null
+    const token = await getAdminSessionCookie()
+    if (!token) return null
 
-  try {
-    const db = await getMongoDb()
-    const doc = await db
-      .collection<AdminProfileDoc>('admin_profiles')
-      .findOne({ user_id: token.uid }, { projection: { _id: 0 } })
+    try {
+      const db = await getMongoDb()
+      const doc = await db
+        .collection<AdminProfileDoc>('admin_profiles')
+        .findOne({ user_id: token.uid }, { projection: { _id: 0 } })
 
-    if (!doc) return null
-    if (doc.role !== 'admin' && doc.role !== 'super_admin') return null
+      if (!doc) return null
+      if (doc.role !== 'admin' && doc.role !== 'super_admin') return null
 
-    const profile = toAdminProfile(doc)
-    return {
-      user: { id: profile.user_id, email: profile.email },
-      profile,
+      const profile = toAdminProfile(doc)
+      return {
+        user: { id: profile.user_id, email: profile.email },
+        profile,
+      }
+    } catch (err) {
+      throw mapMongoError(err, 'Failed to verify admin profile')
     }
-  } catch (err) {
-    throw mapMongoError(err, 'Failed to verify admin profile')
-  }
-}
+  },
+)
 
-export async function requireAdmin(): Promise<AdminSession> {
+export const requireAdmin = cache(async (): Promise<AdminSession> => {
   if (!isMongoConfigured()) {
     throw new ServiceError(
       'CONFIGURATION_ERROR',
@@ -75,24 +82,16 @@ export async function requireAdmin(): Promise<AdminSession> {
     )
   }
 
-  const db = await getMongoDb()
-  const doc = await db
-    .collection<AdminProfileDoc>('admin_profiles')
-    .findOne({ user_id: token.uid }, { projection: { _id: 0 } })
-
-  if (!doc || (doc.role !== 'admin' && doc.role !== 'super_admin')) {
+  const session = await getCurrentAdminSession()
+  if (!session) {
     throw new ServiceError(
       'FORBIDDEN',
       'Your account does not have administrator privileges.',
     )
   }
 
-  const profile = toAdminProfile(doc)
-  return {
-    user: { id: profile.user_id, email: profile.email },
-    profile,
-  }
-}
+  return session
+})
 
 export async function signInAdmin(
   input: AdminSignInInput,

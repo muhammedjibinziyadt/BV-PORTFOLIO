@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { Binary } from 'mongodb'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getMongoDb, isMongoConfigured } from '@/lib/mongodb'
 import {
@@ -339,6 +340,10 @@ export async function DELETE(req: NextRequest) {
     }
     const db = await getMongoDb()
     await deleteGridFSPaths(db, bucket, [storagePath])
+    revalidateTag('betroverse-admin', 'max')
+    revalidateTag('betroverse-public', 'max')
+    revalidatePath('/', 'layout')
+    revalidatePath('/admin', 'layout')
     return NextResponse.json({ ok: true })
   } catch (err) {
     if (err instanceof ServiceError) {

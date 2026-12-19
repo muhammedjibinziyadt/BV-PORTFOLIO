@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type {
   Category,
+  Client,
   Project,
   ProjectMedia,
   ProjectWithRelations,
@@ -45,8 +46,13 @@ function hydrateProjects(
   categories: Category[],
   mediaRows: ProjectMedia[],
   includeDraftMedia = false,
+  clients: Client[] = [],
 ): ProjectWithRelations[] {
   const catMap = new Map(categories.map((c) => [c.id, c]))
+  const clientById = new Map(clients.map((c) => [c.id, c]))
+  const clientByName = new Map(
+    clients.map((c) => [c.name.trim().toLowerCase(), c]),
+  )
   const mediaByProject = new Map<string, ProjectMedia[]>()
 
   for (const m of mediaRows) {
@@ -58,13 +64,22 @@ function hydrateProjects(
     mediaByProject.set(m.project_id, list)
   }
 
-  return projects.map((project) => ({
-    ...project,
-    category: project.category_id ? catMap.get(project.category_id) ?? null : null,
-    media: (mediaByProject.get(project.id) ?? []).sort(
-      (a, b) => a.display_order - b.display_order,
-    ),
-  }))
+  return projects.map((project) => {
+    const resolvedClient =
+      (project.client_id ? clientById.get(project.client_id) : undefined) ??
+      (project.client_name
+        ? clientByName.get(project.client_name.trim().toLowerCase())
+        : undefined) ??
+      null
+    return {
+      ...project,
+      category: project.category_id ? catMap.get(project.category_id) ?? null : null,
+      client: resolvedClient,
+      media: (mediaByProject.get(project.id) ?? []).sort(
+        (a, b) => a.display_order - b.display_order,
+      ),
+    }
+  })
 }
 
 export async function queryPublishedProjectsPaginated(
@@ -199,7 +214,7 @@ export async function queryPublishedProjectsPaginated(
       sortSpec = { [f.sortBy]: f.sortOrder === 'asc' ? 1 : -1, created_at: -1 }
     }
 
-    const [totalCount, projects, categories] = await Promise.all([
+    const [totalCount, projects, categories, clients] = await Promise.all([
       db.collection<Project>('projects').countDocuments(query),
       db
         .collection<Project>('projects')
@@ -212,6 +227,10 @@ export async function queryPublishedProjectsPaginated(
         .collection<Category>('categories')
         .find({}, { projection: { _id: 0 } })
         .toArray(),
+      db
+        .collection<Client>('clients')
+        .find({ status: 'active' }, { projection: { _id: 0 } })
+        .toArray(),
     ])
 
     const projIds = projects.map((p) => p.id)
@@ -223,7 +242,7 @@ export async function queryPublishedProjectsPaginated(
             .toArray()
         : []
 
-    const items = hydrateProjects(projects, categories, mediaRows, false)
+    const items = hydrateProjects(projects, categories, mediaRows, false, clients)
 
     return {
       items,

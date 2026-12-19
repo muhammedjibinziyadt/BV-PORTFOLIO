@@ -1,9 +1,11 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, unstable_cache, updateTag } from 'next/cache'
+import { cache } from 'react'
 import { z } from 'zod'
 import type {
   AdminActivityLog,
+  AdminProfile,
   Category,
   CategoryWithProjectCount,
   Client,
@@ -14,7 +16,11 @@ import type {
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
-import { isMongoConfigured } from '@/lib/mongodb'
+import {
+  getAdminSessionCookie,
+  getMongoDb,
+  isMongoConfigured,
+} from '@/lib/mongodb'
 import {
   addProjectImageMedia,
   addProjectVideoEmbed,
@@ -190,12 +196,278 @@ async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   }
 }
 
+const ADMIN_CACHE_TAG = 'betroverse-admin'
+const PUBLIC_CACHE_TAG = 'betroverse-public'
+
 function revalidateAllRoutes() {
+  updateTag(PUBLIC_CACHE_TAG)
+  updateTag(ADMIN_CACHE_TAG)
   revalidatePath('/', 'layout')
   revalidatePath('/portfolio')
   revalidatePath('/clients', 'layout')
   revalidatePath('/admin', 'layout')
 }
+
+const getCachedAdminProfile = unstable_cache(
+  async (userId: string): Promise<AdminProfile | null> => {
+    const db = await getMongoDb()
+    const doc = await db
+      .collection<AdminProfile>('admin_profiles')
+      .findOne(
+        { user_id: userId },
+        { projection: { _id: 0, id: 1, user_id: 1, email: 1, role: 1, created_at: 1 } },
+      )
+    if (!doc || (doc.role !== 'admin' && doc.role !== 'super_admin')) {
+      return null
+    }
+    return doc
+  },
+  ['admin-profile-by-uid'],
+  { revalidate: 15, tags: [ADMIN_CACHE_TAG] },
+)
+
+const getFastAdminSession = cache(
+  async (): Promise<{ email: string; role: string } | null> => {
+    const token = await getAdminSessionCookie()
+    if (!token) return null
+    const profile = await getCachedAdminProfile(token.uid)
+    if (!profile) return null
+    return { email: profile.email, role: profile.role }
+  },
+)
+
+const getCachedAdminOverviewSnapshot = unstable_cache(
+  async () => {
+    const db = await getMongoDb()
+    const [allProjects, categories, mediaRows, recentActivities] =
+      await Promise.all([
+        db
+          .collection<Project>('projects')
+          .find({}, { projection: { _id: 0 } })
+          .sort({ updated_at: -1 })
+          .toArray(),
+        db
+          .collection<Category>('categories')
+          .find({}, { projection: { _id: 0 } })
+          .toArray(),
+        db
+          .collection<ProjectMedia>('project_media')
+          .find({}, { projection: { _id: 0 } })
+          .toArray(),
+        db
+          .collection<AdminActivityLog>('admin_activity_logs')
+          .find({}, { projection: { _id: 0 } })
+          .sort({ created_at: -1 })
+          .limit(12)
+          .toArray()
+          .catch(() => []),
+      ])
+
+    const metrics: AdminDashboardMetrics = {
+      totalProjects: allProjects.length,
+      publishedProjects: allProjects.filter((p) => p.status === 'published').length,
+      draftProjects: allProjects.filter((p) => p.status === 'draft').length,
+      archivedProjects: allProjects.filter((p) => p.status === 'archived').length,
+      featuredProjects: allProjects.filter((p) => p.featured).length,
+      totalCategories: categories.length,
+      activeCategories: categories.filter((c) => c.status === 'active').length,
+    }
+
+    const catMap = new Map(categories.map((c) => [c.id, c]))
+    const recentProjects: ProjectWithRelations[] = allProjects
+      .slice(0, 6)
+      .map((proj) => ({
+        ...proj,
+        category: proj.category_id ? catMap.get(proj.category_id) ?? null : null,
+        media: mediaRows
+          .filter((m) => m.project_id === proj.id)
+          .sort((a, b) => a.display_order - b.display_order),
+      }))
+
+    return { metrics, recentProjects, recentActivities }
+  },
+  ['admin-overview-snapshot'],
+  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+)
+
+const getCachedAdminProjectsAndCategories = unstable_cache(
+  async () => {
+    const db = await getMongoDb()
+    const [rawProjects, categories, mediaRows] = await Promise.all([
+      db
+        .collection<Project>('projects')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .limit(100)
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: 1 })
+        .toArray(),
+      db
+        .collection<ProjectMedia>('project_media')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
+    ])
+
+    const catMap = new Map(categories.map((c) => [c.id, c]))
+    const projects: ProjectWithRelations[] = rawProjects.map((proj) => ({
+      ...proj,
+      category: proj.category_id ? catMap.get(proj.category_id) ?? null : null,
+      media: mediaRows
+        .filter((m) => m.project_id === proj.id)
+        .sort((a, b) => a.display_order - b.display_order),
+    }))
+
+    return { projects, categories, mediaRows }
+  },
+  ['admin-projects-categories'],
+  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+)
+
+const getCachedAdminClientsSnapshot = unstable_cache(
+  async () => {
+    const db = await getMongoDb()
+    const [rawClients, rawProjects, categories, rawMedia] = await Promise.all([
+      db
+        .collection<Client>('clients')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, name: 1 })
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .limit(100)
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: 1 })
+        .toArray(),
+      db
+        .collection<ProjectMedia>('project_media')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .toArray(),
+    ])
+
+    const catMap = new Map(categories.map((c) => [c.id, c]))
+    const projMap = new Map(rawProjects.map((p) => [p.id, p]))
+    const clientSummaryMap = new Map(
+      rawClients.map((c) => [
+        c.id,
+        { id: c.id, name: c.name, slug: c.slug, logo_url: c.logo_url },
+      ]),
+    )
+
+    const projects: ProjectWithRelations[] = rawProjects.map((proj) => ({
+      ...proj,
+      category: proj.category_id ? catMap.get(proj.category_id) ?? null : null,
+      media: rawMedia
+        .filter((m) => m.project_id === proj.id)
+        .sort((a, b) => a.display_order - b.display_order),
+    }))
+
+    const mediaItems: ProjectMediaWithProject[] = rawMedia.map((media) => {
+      const p = projMap.get(media.project_id) ?? null
+      return {
+        ...media,
+        project: p
+          ? { id: p.id, title: p.title, slug: p.slug, status: p.status }
+          : null,
+        category: media.category_id ? catMap.get(media.category_id) ?? null : null,
+        client: media.client_id ? clientSummaryMap.get(media.client_id) ?? null : null,
+      }
+    })
+
+    const clients: ClientWithStats[] = rawClients.map((client) => {
+      const lowerName = client.name.trim().toLowerCase()
+      const clientProjects = rawProjects.filter(
+        (p) =>
+          p.client_id === client.id ||
+          (!p.client_id && p.client_name?.trim().toLowerCase() === lowerName),
+      )
+      const projIds = new Set(clientProjects.map((p) => p.id))
+      const clientMedia = rawMedia.filter(
+        (m) => m.client_id === client.id || projIds.has(m.project_id),
+      )
+
+      const catSet = new Set<string>(client.work_categories ?? [])
+      for (const p of clientProjects) {
+        const cat = p.category_id ? catMap.get(p.category_id) : null
+        if (cat?.name) catSet.add(cat.name)
+      }
+      for (const m of clientMedia) {
+        const cat = m.category_id ? catMap.get(m.category_id) : null
+        if (cat?.name) catSet.add(cat.name)
+      }
+
+      return {
+        ...client,
+        published_projects_count: clientProjects.filter(
+          (p) => p.status === 'published',
+        ).length,
+        published_media_count: clientMedia.filter(
+          (m) => m.status === 'published',
+        ).length,
+        featured_videos_count: clientMedia.filter(
+          (m) => m.media_type === 'video' && m.show_in_featured_works,
+        ).length,
+        resolved_categories: Array.from(catSet),
+        cover_image_url:
+          clientProjects.find((p) => p.thumbnail_url)?.thumbnail_url ??
+          clientMedia.find((m) => m.media_type === 'image')?.media_url ??
+          client.logo_url ??
+          null,
+      }
+    })
+
+    return { clients, mediaItems, projects, categories }
+  },
+  ['admin-clients-snapshot'],
+  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+)
+
+const getCachedAdminHeroVideosSnapshot = unstable_cache(
+  async () => {
+    const db = await getMongoDb()
+    const [settingsDoc, videos] = await Promise.all([
+      db
+        .collection<SiteSettings>('site_settings')
+        .findOne(
+          { id: 'default' },
+          {
+            projection: {
+              _id: 0,
+              hero_max_active_videos: 1,
+              hero_video_max_size_mb: 1,
+            },
+          },
+        ),
+      db
+        .collection<HeroVideo>('hero_videos')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .toArray(),
+    ])
+
+    return {
+      videos,
+      maxActiveVideos: settingsDoc?.hero_max_active_videos ?? 5,
+      maxSizeMb: settingsDoc?.hero_video_max_size_mb ?? 25,
+    }
+  },
+  ['admin-hero-videos-snapshot'],
+  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+)
+
+const getCachedAdminSettings = unstable_cache(
+  async () => getSiteSettings(),
+  ['admin-site-settings'],
+  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+)
 
 export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewState> {
   if (!isMongoConfigured()) {
@@ -210,7 +482,24 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      metrics: EMPTY_METRICS,
+      recentProjects: [],
+      recentActivities: [],
+    }
+  }
+
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminOverviewSnapshot(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -223,24 +512,14 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
     }
   }
 
-  const [metrics, recentProjects, recentActivities] = await Promise.all([
-    getAdminDashboardMetrics(),
-    listAllProjects({
-      sortBy: 'updated_at',
-      sortOrder: 'desc',
-      limit: 6,
-    }),
-    listRecentAdminActivity(12).catch(() => []),
-  ])
-
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
-    metrics,
-    recentProjects,
-    recentActivities,
+    adminEmail: session.email,
+    adminRole: session.role,
+    metrics: snapshot.metrics,
+    recentProjects: snapshot.recentProjects,
+    recentActivities: snapshot.recentActivities,
   }
 }
 
@@ -256,7 +535,23 @@ export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      projects: [],
+      categories: [],
+    }
+  }
+
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminProjectsAndCategories(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -268,22 +563,13 @@ export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
     }
   }
 
-  const [projects, categories] = await Promise.all([
-    listAllProjects({
-      sortBy: 'display_order',
-      sortOrder: 'asc',
-      limit: 100,
-    }),
-    listAllCategories(),
-  ])
-
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
-    projects,
-    categories,
+    adminEmail: session.email,
+    adminRole: session.role,
+    projects: snapshot.projects,
+    categories: snapshot.categories,
   }
 }
 
@@ -298,7 +584,22 @@ export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState>
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      categories: [],
+    }
+  }
+
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminProjectsAndCategories(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -309,13 +610,22 @@ export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState>
     }
   }
 
-  const categories = await listAllCategoriesWithCounts()
+  const counts = new Map<string, number>()
+  for (const p of snapshot.projects) {
+    if (p.category_id) {
+      counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1)
+    }
+  }
+  const categories: CategoryWithProjectCount[] = snapshot.categories.map((cat) => ({
+    ...cat,
+    project_count: counts.get(cat.id) ?? 0,
+  }))
 
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
+    adminEmail: session.email,
+    adminRole: session.role,
     categories,
   }
 }
@@ -332,7 +642,23 @@ export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibrarySt
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      mediaItems: [],
+      projects: [],
+    }
+  }
+
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminClientsSnapshot(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -344,22 +670,13 @@ export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibrarySt
     }
   }
 
-  const [mediaItems, projects] = await Promise.all([
-    listAllMediaLibrary(),
-    listAllProjects({
-      sortBy: 'display_order',
-      sortOrder: 'asc',
-      limit: 100,
-    }),
-  ])
-
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
-    mediaItems,
-    projects,
+    adminEmail: session.email,
+    adminRole: session.role,
+    mediaItems: snapshot.mediaItems,
+    projects: snapshot.projects,
   }
 }
 
@@ -376,7 +693,24 @@ export async function fetchAdminVideosState(): Promise<AdminVideosState> {
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      videos: [],
+      projects: [],
+      categories: [],
+    }
+  }
+
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminClientsSnapshot(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -389,24 +723,14 @@ export async function fetchAdminVideosState(): Promise<AdminVideosState> {
     }
   }
 
-  const [videos, projects, categories] = await Promise.all([
-    listVideoMediaLibrary(),
-    listAllProjects({
-      sortBy: 'display_order',
-      sortOrder: 'asc',
-      limit: 100,
-    }),
-    listAllCategories(),
-  ])
-
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
-    videos,
-    projects,
-    categories,
+    adminEmail: session.email,
+    adminRole: session.role,
+    videos: snapshot.mediaItems.filter((m) => m.media_type === 'video'),
+    projects: snapshot.projects,
+    categories: snapshot.categories,
   }
 }
 
@@ -421,7 +745,22 @@ export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
     }
   }
 
-  const session = await getCurrentAdminSession()
+  const token = await getAdminSessionCookie()
+  if (!token) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      adminRole: null,
+      settings: DEFAULT_SITE_SETTINGS,
+    }
+  }
+
+  const [session, settings] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminSettings(),
+  ])
+
   if (!session) {
     return {
       configured: true,
@@ -432,12 +771,11 @@ export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
     }
   }
 
-  const settings = await getSiteSettings()
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    adminRole: session.profile.role,
+    adminEmail: session.email,
+    adminRole: session.role,
     settings,
   }
 }
@@ -462,8 +800,8 @@ export async function fetchAdminProjectEditorState(input: {
   }
 
   const parsedId = z.object({ id: z.string().uuid() }).safeParse(input?.data)
-  const session = await getCurrentAdminSession()
-  if (!session) {
+  const token = await getAdminSessionCookie()
+  if (!token) {
     return {
       configured: true,
       authenticated: false,
@@ -474,26 +812,37 @@ export async function fetchAdminProjectEditorState(input: {
   }
 
   if (!parsedId.success) {
+    const session = await getFastAdminSession()
     return {
       configured: true,
-      authenticated: true,
-      adminEmail: session.profile.email,
+      authenticated: Boolean(session),
+      adminEmail: session?.email ?? null,
       project: null,
       categories: [],
     }
   }
 
-  const [project, categories] = await Promise.all([
-    getProjectById(parsedId.data.id),
-    listAllCategories(),
+  const [session, snapshot] = await Promise.all([
+    getFastAdminSession(),
+    getCachedAdminProjectsAndCategories(),
   ])
+
+  if (!session) {
+    return {
+      configured: true,
+      authenticated: false,
+      adminEmail: null,
+      project: null,
+      categories: [],
+    }
+  }
 
   return {
     configured: true,
     authenticated: true,
-    adminEmail: session.profile.email,
-    project,
-    categories,
+    adminEmail: session.email,
+    project: snapshot.projects.find((p) => p.id === parsedId.data.id) ?? null,
+    categories: snapshot.categories,
   }
 }
 
@@ -856,8 +1205,8 @@ export async function fetchAdminClientsState(
     }
   }
 
-  const session = await getCurrentAdminSession()
-  if (!session) {
+  const token = await getAdminSessionCookie()
+  if (!token) {
     return {
       configured: true,
       authenticated: false,
@@ -873,45 +1222,47 @@ export async function fetchAdminClientsState(
     }
   }
 
-  const [projectsResult, categoriesResult] = await Promise.allSettled([
-    listAllProjects({
-      sortBy: 'display_order',
-      sortOrder: 'asc',
-      limit: 100,
-    }),
-    listAllCategories(),
-  ])
-
-  const projects =
-    projectsResult.status === 'fulfilled' ? projectsResult.value : []
-  const categories =
-    categoriesResult.status === 'fulfilled' ? categoriesResult.value : []
-
   try {
-    const [clients, mediaItems] = await Promise.all([
-      listAllClientsAdmin(),
-      listClientMediaAdmin(),
+    const [session, snapshot] = await Promise.all([
+      getFastAdminSession(),
+      getCachedAdminClientsSnapshot(),
     ])
+
+    if (!session) {
+      return {
+        configured: true,
+        authenticated: false,
+        adminEmail: null,
+        adminRole: null,
+        migrationPending: false,
+        schemaError: null,
+        initialClientSlug: initialClientSlug ?? null,
+        clients: [],
+        mediaItems: [],
+        projects: [],
+        categories: [],
+      }
+    }
 
     return {
       configured: true,
       authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
+      adminEmail: session.email,
+      adminRole: session.role,
       migrationPending: false,
       schemaError: null,
       initialClientSlug: initialClientSlug ?? null,
-      clients,
-      mediaItems,
-      projects,
-      categories,
+      clients: snapshot.clients,
+      mediaItems: snapshot.mediaItems,
+      projects: snapshot.projects,
+      categories: snapshot.categories,
     }
   } catch (err) {
     return {
       configured: true,
       authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
+      adminEmail: token.email,
+      adminRole: token.role,
       migrationPending: false,
       schemaError:
         err instanceof Error
@@ -920,8 +1271,8 @@ export async function fetchAdminClientsState(
       initialClientSlug: initialClientSlug ?? null,
       clients: [],
       mediaItems: [],
-      projects,
-      categories,
+      projects: [],
+      categories: [],
     }
   }
 }
@@ -1031,8 +1382,8 @@ export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState>
     }
   }
 
-  const session = await getCurrentAdminSession()
-  if (!session) {
+  const token = await getAdminSessionCookie()
+  if (!token) {
     return {
       configured: true,
       authenticated: false,
@@ -1046,35 +1397,51 @@ export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState>
     }
   }
 
-  const settingsRes = await getHeroVideoSettings()
-
   try {
-    const videos = await listAllHeroVideosAdmin()
+    const [session, snapshot] = await Promise.all([
+      getFastAdminSession(),
+      getCachedAdminHeroVideosSnapshot(),
+    ])
+
+    if (!session) {
+      return {
+        configured: true,
+        authenticated: false,
+        adminEmail: null,
+        adminRole: null,
+        migrationPending: false,
+        schemaError: null,
+        videos: [],
+        maxActiveVideos: 5,
+        maxSizeMb: 25,
+      }
+    }
+
     return {
       configured: true,
       authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
+      adminEmail: session.email,
+      adminRole: session.role,
       migrationPending: false,
       schemaError: null,
-      videos,
-      maxActiveVideos: settingsRes.maxActiveVideos,
-      maxSizeMb: settingsRes.maxSizeMb,
+      videos: snapshot.videos,
+      maxActiveVideos: snapshot.maxActiveVideos,
+      maxSizeMb: snapshot.maxSizeMb,
     }
   } catch (err) {
     return {
       configured: true,
       authenticated: true,
-      adminEmail: session.profile.email,
-      adminRole: session.profile.role,
+      adminEmail: token.email,
+      adminRole: token.role,
       migrationPending: false,
       schemaError:
         err instanceof Error
           ? err.message
           : 'Failed to load Hero Videos from MongoDB.',
       videos: [],
-      maxActiveVideos: settingsRes.maxActiveVideos,
-      maxSizeMb: settingsRes.maxSizeMb,
+      maxActiveVideos: 5,
+      maxSizeMb: 25,
     }
   }
 }
