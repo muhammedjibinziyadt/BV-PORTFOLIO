@@ -15,10 +15,9 @@ import { VideoEmbedPlayer } from './VideoEmbedPlayer'
 import type { ProjectMediaWithProject } from '@/lib/services/media.service'
 import { cn } from '@/utils/cn'
 
-type GlobalFilterTab = 'all' | 'videos' | 'posters'
+type GlobalFilterTab = 'videos' | 'posters'
 
 const GLOBAL_FILTER_TABS: Array<{ value: GlobalFilterTab; label: string }> = [
-  { value: 'all', label: 'All Works' },
   { value: 'videos', label: 'Videos' },
   { value: 'posters', label: 'Posters' },
 ]
@@ -27,11 +26,11 @@ const PAGE_STEP = 12
 
 function classifyGlobalMedia(
   item: ProjectMediaWithProject,
-): Exclude<GlobalFilterTab, 'all'> {
+): GlobalFilterTab {
   return item.media_type === 'video' ? 'videos' : 'posters'
 }
 
-function getMediaTypeLabel(tab: Exclude<GlobalFilterTab, 'all'>): string {
+function getMediaTypeLabel(tab: GlobalFilterTab): string {
   return tab === 'videos' ? 'Video' : 'Poster'
 }
 
@@ -40,7 +39,7 @@ export function GlobalWorkGallery({
 }: {
   items: ProjectMediaWithProject[]
 }) {
-  const [activeTab, setActiveTab] = useState<GlobalFilterTab>('all')
+  const [activeTab, setActiveTab] = useState<GlobalFilterTab>('videos')
   const [visibleLimit, setVisibleLimit] = useState(PAGE_STEP)
   const [activeVideo, setActiveVideo] =
     useState<ProjectMediaWithProject | null>(null)
@@ -53,7 +52,6 @@ export function GlobalWorkGallery({
 
   const counts = useMemo(() => {
     const map: Record<GlobalFilterTab, number> = {
-      all: classified.length,
       videos: 0,
       posters: 0,
     }
@@ -63,10 +61,10 @@ export function GlobalWorkGallery({
     return map
   }, [classified])
 
-  const filtered = useMemo(() => {
-    if (activeTab === 'all') return classified
-    return classified.filter((entry) => entry.tab === activeTab)
-  }, [classified, activeTab])
+  const filtered = useMemo(
+    () => classified.filter((entry) => entry.tab === activeTab),
+    [classified, activeTab],
+  )
 
   const visibleEntries = useMemo(
     () => filtered.slice(0, visibleLimit),
@@ -133,7 +131,7 @@ export function GlobalWorkGallery({
     <section
       id="client-portfolio-showcase"
       aria-label="Creative Works Gallery"
-      className="relative scroll-mt-20 border-y border-black/[0.06] bg-[#f4f5f7] py-14 sm:py-20 lg:py-24"
+      className="relative scroll-mt-20 border-y border-black/[0.06] bg-[#ffffff] py-14 sm:py-20 lg:py-24"
     >
       <div
         id="global-work-showcase"
@@ -345,10 +343,13 @@ export function GlobalWorkGallery({
             </p>
             <button
               type="button"
-              onClick={() => setActiveTab('all')}
+              onClick={() =>
+                setActiveTab(activeTab === 'videos' ? 'posters' : 'videos')
+              }
               className="mt-4 inline-flex min-h-[38px] items-center rounded-full bg-[#0a0b0d] px-4 py-2 text-xs font-semibold text-[#b8ff3b] hover:bg-[#00d26a] hover:text-[#0a0b0d]"
             >
-              Show All Works ({counts.all})
+              Show {activeTab === 'videos' ? 'Posters' : 'Videos'} (
+              {activeTab === 'videos' ? counts.posters : counts.videos})
             </button>
           </div>
         )}
