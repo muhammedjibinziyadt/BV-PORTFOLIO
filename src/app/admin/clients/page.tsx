@@ -12,9 +12,14 @@ export const metadata: Metadata = {
 export default async function AdminClientsPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ client?: string }>
+  searchParams?: Promise<{ client?: string; new?: string }>
 }) {
   const params = (await searchParams) ?? {}
   const initialData = await fetchAdminClientsState(params.client ?? null)
-  return <AdminClientsClient initialData={initialData} />
+  return (
+    <AdminClientsClient
+      initialData={initialData}
+      defaultOpenAddWork={params.new === '1'}
+    />
+  )
 }

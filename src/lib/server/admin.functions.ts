@@ -88,12 +88,35 @@ import {
 } from '@/lib/schemas'
 import type { ActionResult } from './actionClient'
 
+export interface AdminRecentUploadItem {
+  id: string
+  title: string
+  kind: 'hero_video' | 'video' | 'image'
+  thumbnailUrl: string | null
+  clientName: string | null
+  status: 'published' | 'draft' | 'active' | 'inactive'
+  href: string
+  createdAt: string
+}
+
+export interface AdminOverviewStats {
+  totalClients: number
+  publishedWorks: number
+  totalVideos: number
+  clientVideos: number
+  heroVideos: number
+  activeHeroVideos: number
+  totalImages: number
+}
+
 export interface AdminDashboardOverviewState {
   configured: boolean
   authenticated: boolean
   adminEmail: string | null
   adminRole: string | null
   metrics: AdminDashboardMetrics
+  overviewStats: AdminOverviewStats
+  recentUploads: AdminRecentUploadItem[]
   recentProjects: ProjectWithRelations[]
   recentActivities: AdminActivityLog[]
 }
@@ -178,6 +201,16 @@ const EMPTY_METRICS: AdminDashboardMetrics = {
   activeCategories: 0,
 }
 
+const EMPTY_OVERVIEW_STATS: AdminOverviewStats = {
+  totalClients: 0,
+  publishedWorks: 0,
+  totalVideos: 0,
+  clientVideos: 0,
+  heroVideos: 0,
+  activeHeroVideos: 0,
+  totalImages: 0,
+}
+
 async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
     const data = await fn()
@@ -239,26 +272,82 @@ const getFastAdminSession = cache(
 const getCachedAdminOverviewSnapshot = unstable_cache(
   async () => {
     const db = await getMongoDb()
-    const [allProjects, categories, mediaRows, recentActivities] =
+    const [allProjects, categories, mediaRows, clientRows, heroVideoRows, recentActivities] =
       await Promise.all([
         db
           .collection<Project>('projects')
-          .find({}, { projection: { _id: 0 } })
+          .find(
+            {},
+            {
+              projection: {
+                _id: 0,
+                id: 1,
+                title: 1,
+                slug: 1,
+                client_id: 1,
+                category_id: 1,
+                status: 1,
+                featured: 1,
+                updated_at: 1,
+              },
+            },
+          )
           .sort({ updated_at: -1 })
           .toArray(),
         db
           .collection<Category>('categories')
-          .find({}, { projection: { _id: 0 } })
+          .find({}, { projection: { _id: 0, id: 1, name: 1, status: 1 } })
           .toArray(),
         db
           .collection<ProjectMedia>('project_media')
-          .find({}, { projection: { _id: 0 } })
+          .find(
+            {},
+            {
+              projection: {
+                _id: 0,
+                id: 1,
+                project_id: 1,
+                client_id: 1,
+                media_type: 1,
+                media_role: 1,
+                media_url: 1,
+                thumbnail_url: 1,
+                title: 1,
+                caption: 1,
+                status: 1,
+                display_order: 1,
+                created_at: 1,
+              },
+            },
+          )
+          .sort({ created_at: -1 })
+          .toArray(),
+        db
+          .collection<Client>('clients')
+          .find({}, { projection: { _id: 0, id: 1, name: 1, slug: 1, status: 1 } })
+          .toArray(),
+        db
+          .collection<HeroVideo>('hero_videos')
+          .find(
+            {},
+            {
+              projection: {
+                _id: 0,
+                id: 1,
+                title: 1,
+                thumbnail_url: 1,
+                is_active: 1,
+                created_at: 1,
+              },
+            },
+          )
+          .sort({ created_at: -1 })
           .toArray(),
         db
           .collection<AdminActivityLog>('admin_activity_logs')
           .find({}, { projection: { _id: 0 } })
           .sort({ created_at: -1 })
-          .limit(12)
+          .limit(8)
           .toArray()
           .catch(() => []),
       ])
@@ -273,6 +362,55 @@ const getCachedAdminOverviewSnapshot = unstable_cache(
       activeCategories: categories.filter((c) => c.status === 'active').length,
     }
 
+    const clientMap = new Map(clientRows.map((c) => [c.id, c]))
+    const projClientMap = new Map(allProjects.map((p) => [p.id, p.client_id]))
+
+    const clientVideos = mediaRows.filter((m) => m.media_type === 'video').length
+    const activeHeroVideos = heroVideoRows.filter((v) => v.is_active).length
+    const overviewStats: AdminOverviewStats = {
+      totalClients: clientRows.filter((c) => c.status === 'active').length,
+      publishedWorks: mediaRows.filter((m) => m.status === 'published').length,
+      totalVideos: clientVideos + heroVideoRows.length,
+      clientVideos,
+      heroVideos: heroVideoRows.length,
+      activeHeroVideos,
+      totalImages: mediaRows.filter((m) => m.media_type === 'image').length,
+    }
+
+    const recentUploads: AdminRecentUploadItem[] = [
+      ...mediaRows.slice(0, 8).map((m) => {
+        const resolvedClientId = m.client_id ?? projClientMap.get(m.project_id) ?? null
+        const client = resolvedClientId ? clientMap.get(resolvedClientId) : null
+        return {
+          id: m.id,
+          title:
+            m.title ||
+            m.caption ||
+            `${client?.name ?? 'Client'} ${m.media_type === 'video' ? 'Video' : m.media_role}`,
+          kind: m.media_type === 'video' ? ('video' as const) : ('image' as const),
+          thumbnailUrl: m.thumbnail_url || (m.media_type === 'image' ? m.media_url : null),
+          clientName: client?.name ?? null,
+          status: m.status,
+          href: client
+            ? `/admin/clients?client=${encodeURIComponent(client.slug)}`
+            : '/admin/clients',
+          createdAt: m.created_at,
+        }
+      }),
+      ...heroVideoRows.slice(0, 6).map((v) => ({
+        id: v.id,
+        title: v.title,
+        kind: 'hero_video' as const,
+        thumbnailUrl: v.thumbnail_url,
+        clientName: 'Homepage Hero',
+        status: v.is_active ? ('active' as const) : ('inactive' as const),
+        href: '/admin/hero-videos',
+        createdAt: v.created_at,
+      })),
+    ]
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, 8)
+
     const catMap = new Map(categories.map((c) => [c.id, c]))
     const recentProjects: ProjectWithRelations[] = allProjects
       .slice(0, 6)
@@ -282,11 +420,11 @@ const getCachedAdminOverviewSnapshot = unstable_cache(
         media: mediaRows
           .filter((m) => m.project_id === proj.id)
           .sort((a, b) => a.display_order - b.display_order),
-      }))
+      })) as ProjectWithRelations[]
 
-    return { metrics, recentProjects, recentActivities }
+    return { metrics, overviewStats, recentUploads, recentProjects, recentActivities }
   },
-  ['admin-overview-snapshot'],
+  ['admin-overview-snapshot-v2'],
   { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
@@ -477,6 +615,8 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
       adminEmail: null,
       adminRole: null,
       metrics: EMPTY_METRICS,
+      overviewStats: EMPTY_OVERVIEW_STATS,
+      recentUploads: [],
       recentProjects: [],
       recentActivities: [],
     }
@@ -490,6 +630,8 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
       adminEmail: null,
       adminRole: null,
       metrics: EMPTY_METRICS,
+      overviewStats: EMPTY_OVERVIEW_STATS,
+      recentUploads: [],
       recentProjects: [],
       recentActivities: [],
     }
@@ -507,6 +649,8 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
       adminEmail: null,
       adminRole: null,
       metrics: EMPTY_METRICS,
+      overviewStats: EMPTY_OVERVIEW_STATS,
+      recentUploads: [],
       recentProjects: [],
       recentActivities: [],
     }
@@ -518,6 +662,8 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
     adminEmail: session.email,
     adminRole: session.role,
     metrics: snapshot.metrics,
+    overviewStats: snapshot.overviewStats,
+    recentUploads: snapshot.recentUploads,
     recentProjects: snapshot.recentProjects,
     recentActivities: snapshot.recentActivities,
   }

@@ -5,15 +5,10 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
   Clapperboard,
   ExternalLink,
-  Film,
-  FolderKanban,
-  Images,
   LayoutDashboard,
   LogOut,
   Menu,
-  Settings,
   Shield,
-  Tags,
   Users,
   X,
 } from 'lucide-react'
@@ -32,22 +27,12 @@ interface AdminShellProps {
 const ADMIN_NAV = [
   { label: 'Overview', to: '/admin', exact: true, icon: LayoutDashboard },
   {
-    label: 'Hero Video Manager',
+    label: 'Hero Videos',
     to: '/admin/hero-videos',
     exact: false,
     icon: Clapperboard,
   },
   { label: 'Client Works', to: '/admin/clients', exact: false, icon: Users },
-  {
-    label: 'Projects',
-    to: '/admin/projects',
-    exact: false,
-    icon: FolderKanban,
-  },
-  { label: 'Videos', to: '/admin/videos', exact: false, icon: Film },
-  { label: 'Media Library', to: '/admin/media', exact: false, icon: Images },
-  { label: 'Categories', to: '/admin/categories', exact: false, icon: Tags },
-  { label: 'Site Content', to: '/admin/settings', exact: false, icon: Settings },
 ]
 
 export function AdminShell({
@@ -68,7 +53,7 @@ export function AdminShell({
 
   return (
     <div className="min-h-screen bg-[#0c0e12] text-neutral-100">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#12151c]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#12151c]">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-6">
             <Link
@@ -119,6 +104,7 @@ export function AdminShell({
             )}
             <Link
               href="/"
+              prefetch={false}
               className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-white/10"
             >
               <span>Public Site</span>

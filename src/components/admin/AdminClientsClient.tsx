@@ -70,8 +70,10 @@ function getInitials(name: string): string {
 
 export function AdminClientsClient({
   initialData,
+  defaultOpenAddWork = false,
 }: {
   initialData: AdminClientsState
+  defaultOpenAddWork?: boolean
 }) {
   const {
     configured,
@@ -94,7 +96,7 @@ export function AdminClientsClient({
   const [selectedClientId, setSelectedClientId] = useState(
     initialMatchedClient?.id ?? clients[0]?.id ?? '',
   )
-  const [addWorkOpen, setAddWorkOpen] = useState(false)
+  const [addWorkOpen, setAddWorkOpen] = useState(Boolean(defaultOpenAddWork))
 
   useEffect(() => {
     if (!initialClientSlug) return
