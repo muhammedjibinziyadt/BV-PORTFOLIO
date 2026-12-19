@@ -223,12 +223,12 @@ export function HeroVideoShowcase({
       className="relative mx-auto mt-8 flex w-full max-w-[1040px] flex-col items-center sm:mt-10"
     >
       {/* Floating Context Pills Preserving Exact Betroverse Hero Aesthetics */}
-      <div className="pointer-events-none relative hidden w-full max-w-[780px] justify-between px-8 sm:flex">
-        <span className="animate-float-slow inline-flex items-center gap-1.5 rounded-full bg-[#0a0b0d] px-3.5 py-1.5 text-xs font-medium text-white shadow-lg">
+      <div className="pointer-events-none relative flex w-full max-w-[780px] items-center justify-center gap-2 px-4 sm:justify-between sm:px-8">
+        <span className="animate-float-slow inline-flex items-center gap-1.5 rounded-full bg-[#0a0b0d] px-3 py-1 text-[10px] font-medium text-white shadow-lg sm:px-3.5 sm:py-1.5 sm:text-xs">
           <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
           {leftPillLabel}
         </span>
-        <span className="animate-float-delayed inline-flex items-center gap-1.5 rounded-full bg-[#b8ff3b] px-3.5 py-1.5 text-xs font-semibold text-[#0a0b0d] shadow-md">
+        <span className="animate-float-delayed inline-flex items-center gap-1.5 rounded-full bg-[#b8ff3b] px-3 py-1 text-[10px] font-semibold text-[#0a0b0d] shadow-md sm:px-3.5 sm:py-1.5 sm:text-xs">
           {rightPillLabel}
         </span>
       </div>
@@ -278,8 +278,15 @@ export function HeroVideoShowcase({
                   className="relative h-full w-full"
                   style={{ transform: `${SLOT_INLINE_3D[slot]} translateZ(0)` }}
                 >
-                  {/* Fallback gradient when thumbnail hasn't loaded or failed */}
-                  <div className="absolute inset-0 bg-gradient-to-br from-[#0a0b0d] via-[#101c16] to-[#063822]" />
+                  {/* Fallback gradient + subtle pulse shown cleanly until video renders first live frame */}
+                  <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#0a0b0d] via-[#0d1f17] to-[#063822] p-3">
+                    {!isPlaying && !hasError && (
+                      <div
+                        aria-hidden="true"
+                        className="mt-auto mb-10 h-1.5 w-10 animate-pulse rounded-full bg-[#00d26a]/45"
+                      />
+                    )}
+                  </div>
 
                   {/* Thumbnail preview shown strictly behind/until video renders live frames or if playback fails */}
                   {video.thumbnail_url &&
@@ -346,7 +353,7 @@ export function HeroVideoShowcase({
                       }}
                       className={cn(
                         'relative z-[1] h-full w-full object-cover transition-opacity duration-300',
-                        isPlaying ? 'opacity-100' : 'opacity-95',
+                        isPlaying ? 'opacity-100' : 'opacity-0',
                       )}
                     />
                   )}
@@ -387,7 +394,7 @@ export function HeroVideoShowcase({
                           : `Mute ${video.title}`
                       }
                       className={cn(
-                        'pointer-events-auto inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white transition-[opacity,background-color,border-color,color] hover:border-[#00d26a] hover:bg-[#00d26a] hover:text-[#0a0b0d] sm:h-8 sm:w-8',
+                        'pointer-events-auto inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white transition-[opacity,background-color,border-color,color] hover:border-[#00d26a] hover:bg-[#00d26a] hover:text-[#0a0b0d] sm:h-8 sm:w-8',
                         isCenter
                           ? 'opacity-100'
                           : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
@@ -449,10 +456,10 @@ export function HeroVideoShowcase({
         </div>
       )}
 
-      {/* Subtle Active Card Selector Dots */}
+      {/* Subtle Active Card Selector Dots (comfortable invisible tap area on mobile) */}
       {displayVideos.length > 1 && (
         <div
-          className="mt-4 flex items-center justify-center gap-1.5"
+          className="mt-3 flex items-center justify-center gap-0.5 sm:mt-4 sm:gap-1.5"
           aria-label="Hero showcase slide controls"
         >
           {displayVideos.map((v, idx) => {
@@ -463,13 +470,17 @@ export function HeroVideoShowcase({
                 type="button"
                 onClick={() => handleCardSelect(idx, v.id)}
                 aria-label={`Focus video ${idx + 1}: ${v.title}`}
-                className={cn(
-                  'h-1.5 rounded-full transition-all duration-300',
-                  active
-                    ? 'w-6 bg-[#00d26a]'
-                    : 'w-1.5 bg-black/20 hover:bg-black/45',
-                )}
-              />
+                className="inline-flex h-9 min-w-[28px] items-center justify-center px-1 sm:h-auto sm:min-w-0 sm:p-0"
+              >
+                <span
+                  className={cn(
+                    'block h-1.5 rounded-full transition-all duration-300',
+                    active
+                      ? 'w-6 bg-[#00d26a]'
+                      : 'w-1.5 bg-black/20 hover:bg-black/45',
+                  )}
+                />
+              </button>
             )
           })}
         </div>

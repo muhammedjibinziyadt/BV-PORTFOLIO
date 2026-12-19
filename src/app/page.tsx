@@ -107,14 +107,14 @@ export default async function HomePage() {
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/portfolio"
-                className="inline-flex items-center gap-2 rounded-full bg-[#0a0b0d] px-6 py-3 text-xs font-semibold text-white transition-all hover:bg-[#00d26a] hover:text-[#0a0b0d]"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#0a0b0d] px-6 py-3 text-xs font-semibold text-white transition-colors hover:bg-[#00d26a] hover:text-[#0a0b0d]"
               >
                 <span>Explore Portfolio</span>
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/clients"
-                className="inline-flex items-center gap-2 rounded-full border border-black/12 bg-white px-6 py-3 text-xs font-semibold text-[#0a0b0d] transition-colors hover:border-black/30"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-black/12 bg-white px-6 py-3 text-xs font-semibold text-[#0a0b0d] transition-colors hover:border-black/30"
               >
                 <span>Client Showcase</span>
               </Link>
@@ -123,20 +123,20 @@ export default async function HomePage() {
         </section>
 
         {/* 2. CATEGORY SHOWCASE STRIP */}
-        <section className="border-t border-black/[0.06] py-8 sm:py-10">
+        <section className="border-t border-black/[0.06] py-6 sm:py-10">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-              <p className="text-xs font-medium text-[#6b7280]">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-6">
+              <p className="shrink-0 text-xs font-medium text-[#6b7280]">
                 Explore by discipline &amp; category
               </p>
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="-mx-5 flex flex-nowrap items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:gap-2.5 sm:overflow-visible sm:px-0 sm:pb-0">
                 {categories.length > 0 ? (
                   categories.map((category) => (
                     <Link
                       key={category.id}
                       href={`/portfolio?category=${encodeURIComponent(category.slug)}`}
                       prefetch={false}
-                      className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#0a0b0d] transition-all hover:border-[#00d26a] hover:bg-[#0a0b0d] hover:text-white"
+                      className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#0a0b0d] transition-colors hover:border-[#00d26a] hover:bg-[#0a0b0d] hover:text-white"
                     >
                       <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
                       <span>{category.name}</span>

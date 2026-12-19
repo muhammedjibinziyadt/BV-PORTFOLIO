@@ -149,7 +149,7 @@ export function ReelsGallery({
       id={id}
       aria-label="Instagram Reel Showcase Gallery"
       className={cn(
-        'relative overflow-hidden rounded-[32px] border border-white/10 bg-[#050608] px-5 py-8 text-white shadow-[0_32px_90px_-28px_rgba(0,0,0,0.9)] sm:px-8 sm:py-11',
+        'relative overflow-hidden rounded-[24px] border border-white/10 bg-[#050608] px-4 py-7 text-white shadow-[0_32px_90px_-28px_rgba(0,0,0,0.9)] sm:rounded-[32px] sm:px-8 sm:py-11',
         className,
       )}
     >
@@ -190,7 +190,7 @@ export function ReelsGallery({
                     ? 'Resume gallery glide'
                     : 'Pause gallery glide'
                 }
-                className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 text-[11px] text-neutral-300 transition-colors hover:border-[#00d26a] hover:text-[#b8ff3b]"
+                className="inline-flex h-10 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-[11px] text-neutral-300 transition-colors hover:border-[#00d26a] hover:text-[#b8ff3b] sm:h-8 sm:px-2.5"
               >
                 {motionPaused ? (
                   <>

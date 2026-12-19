@@ -20,7 +20,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
   return (
     <header
       style={{ contain: 'layout style' }}
-      className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#fafafb]/96"
+      className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#fafafb]"
     >
       <a
         href="#main-content"
@@ -93,9 +93,9 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
             prefetch={false}
             title="Admin Studio"
             aria-label="Admin Studio"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] transition-colors hover:border-black/25 hover:bg-black/[0.03]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] transition-colors hover:border-black/25 hover:bg-black/[0.03] md:h-8 md:w-8"
           >
-            <Shield className="h-3.5 w-3.5" />
+            <Shield className="h-4 w-4 md:h-3.5 md:w-3.5" />
           </Link>
 
           <button
@@ -103,7 +103,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] md:hidden"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] md:hidden"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>

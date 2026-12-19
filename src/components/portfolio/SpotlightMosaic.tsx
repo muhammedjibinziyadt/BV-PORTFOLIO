@@ -36,19 +36,19 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
   })
 
   return (
-    <div className="relative mx-auto max-w-[1160px] py-8">
-      {/* Surrounding Muted Field (Reference Video 2 0:31-0:34) */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="relative mx-auto flex max-w-[1160px] flex-col-reverse gap-5 py-6 md:block md:py-8">
+      {/* Surrounding Muted Field (compact 4-col thumb strip on mobile; 4x2 grid on desktop) */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-3 md:gap-4">
         {surroundTiles.map((tile, position) => (
           <button
             key={`${tile.project.id}-${position}`}
             type="button"
             onClick={() => setSelectedIndex(tile.idx)}
             className={cn(
-              'group relative aspect-[4/5] overflow-hidden rounded-2xl border border-black/[0.06] bg-[#f3f4f6] text-left transition-all duration-300',
+              'group relative aspect-square overflow-hidden rounded-xl border border-black/[0.06] bg-[#f3f4f6] text-left transition-[transform,opacity] duration-300 md:aspect-[4/5] md:rounded-2xl',
               tile.idx === selectedIndex
-                ? 'opacity-90 ring-2 ring-[#00d26a]'
-                : 'opacity-40 grayscale hover:opacity-75 hover:grayscale-0',
+                ? 'opacity-100 ring-2 ring-[#00d26a] md:opacity-90'
+                : 'opacity-70 md:opacity-40 md:grayscale md:hover:opacity-75 md:hover:grayscale-0',
             )}
           >
             {tile.thumb ? (
@@ -69,8 +69,8 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
         ))}
       </div>
 
-      {/* Elevated Centered Spotlight Card */}
-      <div className="pointer-events-none inset-0 flex items-center justify-center pt-6 md:absolute md:pt-0">
+      {/* Elevated Centered Spotlight Card (first on mobile, centered overlay on desktop) */}
+      <div className="pointer-events-none inset-0 flex items-center justify-center md:absolute">
         <Link
           href={
             active.client?.slug

@@ -282,6 +282,7 @@ export function HangingFlipCards({
   clients = [],
   projects = [],
 }: HangingFlipCardsProps) {
+  const sectionRef = useRef<HTMLElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const dragStateRef = useRef<{
     active: boolean
@@ -308,9 +309,15 @@ export function HangingFlipCards({
   })
   const suppressClickUntilRef = useRef(0)
   const inertiaRafRef = useRef(0)
+  const autoFlipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const centeredIdRef = useRef<string | null>(null)
+  const manualClosedIdRef = useRef<string | null>(null)
 
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [tappedId, setTappedId] = useState<string | null>(null)
+  const [autoFlippedId, setAutoFlippedId] = useState<string | null>(null)
+  const [isMobileAutoMode, setIsMobileAutoMode] = useState(false)
+  const [isSectionVisible, setIsSectionVisible] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [scrollState, setScrollState] = useState({
     canPrev: false,
@@ -326,6 +333,106 @@ export function HangingFlipCards({
 
   const totalCount = items.length
   const totalFormatted = String(totalCount).padStart(2, '0')
+
+  // Enable gentle automatic center-card flip on touch/no-hover devices and mobile viewports (desktop uses hover)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    const hoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const syncMode = () => {
+      const noHover = !hoverQuery.matches
+      const isNarrowMobile = window.innerWidth < 768
+      const next = (noHover || isNarrowMobile) && !motionQuery.matches
+      setIsMobileAutoMode(next)
+      if (!next) setAutoFlippedId(null)
+    }
+    syncMode()
+    window.addEventListener('resize', syncMode, { passive: true })
+    hoverQuery.addEventListener?.('change', syncMode)
+    motionQuery.addEventListener?.('change', syncMode)
+    return () => {
+      window.removeEventListener('resize', syncMode)
+      hoverQuery.removeEventListener?.('change', syncMode)
+      motionQuery.removeEventListener?.('change', syncMode)
+    }
+  }, [])
+
+  // Track vertical visibility so mobile auto-flip runs only while section is actually on screen
+  useEffect(() => {
+    const sec = sectionRef.current
+    if (!sec || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry) {
+          setIsSectionVisible(entry.isIntersecting)
+          if (!entry.isIntersecting) {
+            if (autoFlipTimerRef.current) {
+              clearTimeout(autoFlipTimerRef.current)
+              autoFlipTimerRef.current = null
+            }
+            setAutoFlippedId(null)
+          }
+        }
+      },
+      { threshold: 0.2 },
+    )
+    io.observe(sec)
+    return () => io.disconnect()
+  }, [])
+
+  const scheduleMobileCenterFlip = useCallback(() => {
+    if (!isMobileAutoMode || !isSectionVisible) return
+    const el = trackRef.current
+    if (!el) return
+
+    const trackRect = el.getBoundingClientRect()
+    const centerLine = trackRect.left + trackRect.width / 2
+    const nodes = Array.from(el.querySelectorAll<HTMLElement>('[data-flip-card]'))
+
+    let bestId: string | null = null
+    let bestDist = Number.POSITIVE_INFINITY
+    for (const node of nodes) {
+      const r = node.getBoundingClientRect()
+      const dist = Math.abs(r.left + r.width / 2 - centerLine)
+      if (dist < bestDist) {
+        bestDist = dist
+        bestId = node.getAttribute('data-item-id')
+      }
+    }
+
+    if (bestId !== centeredIdRef.current) {
+      centeredIdRef.current = bestId
+      manualClosedIdRef.current = null
+      setTappedId(null)
+      setAutoFlippedId(null)
+    }
+
+    if (autoFlipTimerRef.current) {
+      clearTimeout(autoFlipTimerRef.current)
+      autoFlipTimerRef.current = null
+    }
+
+    if (!bestId || manualClosedIdRef.current === bestId) return
+
+    autoFlipTimerRef.current = setTimeout(() => {
+      if (manualClosedIdRef.current !== bestId) {
+        setAutoFlippedId(bestId)
+      }
+    }, 650)
+  }, [isMobileAutoMode, isSectionVisible])
+
+  useEffect(() => {
+    if (isMobileAutoMode && isSectionVisible) {
+      scheduleMobileCenterFlip()
+    }
+    return () => {
+      if (autoFlipTimerRef.current) {
+        clearTimeout(autoFlipTimerRef.current)
+        autoFlipTimerRef.current = null
+      }
+    }
+  }, [isMobileAutoMode, isSectionVisible, scheduleMobileCenterFlip])
 
   const cancelInertia = useCallback(() => {
     if (inertiaRafRef.current) {
@@ -358,7 +465,11 @@ export function HangingFlipCards({
       }
       return { canPrev, canNext, progress, visibleIndex: estIndex }
     })
-  }, [totalCount])
+
+    if (isMobileAutoMode && isSectionVisible) {
+      scheduleMobileCenterFlip()
+    }
+  }, [isMobileAutoMode, isSectionVisible, scheduleMobileCenterFlip, totalCount])
 
   useEffect(() => {
     const el = trackRef.current
@@ -562,7 +673,20 @@ export function HangingFlipCards({
     const dy = Math.abs(e.clientY - tt.y)
     if (dx < 10 && dy < 10) {
       suppressClickUntilRef.current = performance.now() + 260
-      setTappedId((prev) => (prev === id ? null : id))
+      if (autoFlipTimerRef.current) {
+        clearTimeout(autoFlipTimerRef.current)
+        autoFlipTimerRef.current = null
+      }
+      const currentlyOpen = tappedId === id || autoFlippedId === id
+      if (currentlyOpen) {
+        manualClosedIdRef.current = id
+        setAutoFlippedId((prev) => (prev === id ? null : prev))
+        setTappedId((prev) => (prev === id ? null : prev))
+      } else {
+        manualClosedIdRef.current = null
+        setAutoFlippedId(null)
+        setTappedId(id)
+      }
     }
   }
 
@@ -582,17 +706,18 @@ export function HangingFlipCards({
 
   return (
     <section
+      ref={sectionRef}
       id="client-portfolio-showcase"
       aria-label="Client Portfolio Showcase"
-      className="relative overflow-hidden border-y border-black/[0.06] bg-[#f4f5f7] py-16 sm:py-24 lg:py-28"
+      className="relative overflow-hidden border-y border-black/[0.06] bg-[#f4f5f7] py-12 sm:py-24 lg:py-28"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
         {/* Top Reference Header */}
-        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end md:gap-5">
           <div>
-            <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
-              <span>Our Studio &mdash; Client Portfolio Archive</span>
+            <p className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6b7280] sm:text-[11px] sm:tracking-[0.16em]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#00d26a]" />
+              <span>Studio &mdash; Client Portfolio Archive</span>
             </p>
             <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#0a0b0d] sm:text-5xl">
               Explore the craft{' '}
@@ -651,7 +776,7 @@ export function HangingFlipCards({
           )}
         >
           {/* Inner Rail spanning all 14+ cards + continuous taut studio wire */}
-          <div className="relative flex w-max min-w-full items-start gap-5 px-5 sm:gap-6 sm:px-8 lg:px-[max(2rem,calc((100vw-1320px)/2+2rem))]">
+          <div className="relative flex w-max min-w-full items-start gap-5 px-[calc((100vw-min(78vw,300px))/2)] sm:gap-6 sm:px-8 lg:px-[max(2rem,calc((100vw-1320px)/2+2rem))]">
             {/* Continuous Taut Horizontal Wire behind all pins */}
             <div
               aria-hidden="true"
@@ -659,14 +784,17 @@ export function HangingFlipCards({
             />
 
             {items.map((item, idx) => {
-              const isFlipped = hoveredId === item.id || tappedId === item.id
+              const isFlipped =
+                hoveredId === item.id ||
+                tappedId === item.id ||
+                autoFlippedId === item.id
               const mediaBadge = buildMediaBadgeText(item)
 
               return (
                 <div
                   key={item.id}
                   className={cn(
-                    'relative w-[78vw] max-w-[300px] shrink-0 snap-start pt-7 sm:w-[292px] sm:max-w-none',
+                    'relative w-[78vw] max-w-[300px] shrink-0 snap-center pt-7 sm:w-[292px] sm:max-w-none sm:snap-start',
                     'transition-transform duration-500 ease-out',
                     CARD_TILTS[idx % CARD_TILTS.length],
                     isFlipped && 'z-20 -translate-y-2',
@@ -688,6 +816,7 @@ export function HangingFlipCards({
                     aria-pressed={isFlipped}
                     aria-label={`${item.title} — ${isFlipped ? 'Showing details' : 'Flip for details'}`}
                     data-flip-card={item.caseCode}
+                    data-item-id={item.id}
                     data-client-slug={item.detailHref}
                     data-flipped={isFlipped ? 'true' : 'false'}
                     onPointerEnter={(e) => handleCardPointerEnter(e, item.id)}
@@ -898,14 +1027,14 @@ export function HangingFlipCards({
           <span className="hidden md:inline">
             Hover to flip &bull; Drag to browse
           </span>
-          <span className="md:hidden">Swipe &bull; Tap to flip</span>
+          <span className="md:hidden">Auto-flip &bull; Swipe or tap</span>
         </div>
 
         <div className="flex items-center justify-between gap-3 sm:justify-end">
           <Link
             href="/clients"
             prefetch={false}
-            className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#52525b] underline decoration-black/20 underline-offset-4 transition-colors hover:text-[#0a0b0d] hover:decoration-[#00d26a]"
+            className="inline-flex min-h-[40px] items-center font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#52525b] underline decoration-black/20 underline-offset-4 transition-colors hover:text-[#0a0b0d] hover:decoration-[#00d26a] sm:min-h-0"
           >
             All {totalCount} Clients
           </Link>
@@ -922,7 +1051,7 @@ export function HangingFlipCards({
               aria-label="Previous client projects"
               data-showcase-prev="true"
               className={cn(
-                'inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors',
+                'inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8',
                 scrollState.canPrev
                   ? 'text-[#0a0b0d] hover:bg-[#0a0b0d] hover:text-[#b8ff3b]'
                   : 'cursor-not-allowed text-black/25',
@@ -938,7 +1067,7 @@ export function HangingFlipCards({
               aria-label="Next client projects"
               data-showcase-next="true"
               className={cn(
-                'inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors',
+                'inline-flex h-10 w-10 items-center justify-center rounded-full transition-colors sm:h-8 sm:w-8',
                 scrollState.canNext
                   ? 'text-[#0a0b0d] hover:bg-[#0a0b0d] hover:text-[#b8ff3b]'
                   : 'cursor-not-allowed text-black/25',
