@@ -221,10 +221,10 @@ export function AdminClientsClient({
 
     const q = workSearch.trim().toLowerCase()
     return mediaItems
-      .filter(
-        (m) =>
-          m.client_id === selectedClient.id ||
-          clientProjectIds.has(m.project_id),
+      .filter((m) =>
+        m.client_id
+          ? m.client_id === selectedClient.id
+          : clientProjectIds.has(m.project_id),
       )
       .filter((m) => {
         if (workFilter === 'image' && m.media_type !== 'image') return false
@@ -959,10 +959,10 @@ export function AdminClientsClient({
                       onChange={(e) => setPosterRole(e.target.value as MediaRole)}
                       className="rounded-lg border border-white/10 bg-[#0c0e12] px-3 py-2 text-xs text-white"
                     >
-                      <option value="poster">Poster Design</option>
-                      <option value="branding">Branding Asset</option>
-                      <option value="gallery">Social / Campaign Graphic</option>
-                      <option value="thumbnail">Thumbnail</option>
+                      <option value="poster">Posters</option>
+                      <option value="gallery">Social Media Designs</option>
+                      <option value="branding">Other Creative Works (Branding / Misc)</option>
+                      <option value="thumbnail">Thumbnail / Cover</option>
                     </select>
                     <select
                       value={posterCategoryId}
@@ -1578,10 +1578,10 @@ export function AdminClientsClient({
                                   }
                                   className="rounded-lg border border-white/10 bg-[#12151c] px-3 py-1.5 text-xs text-white"
                                 >
-                                  <option value="poster">Poster Design</option>
-                                  <option value="branding">Branding</option>
-                                  <option value="gallery">Gallery</option>
-                                  <option value="thumbnail">Thumbnail</option>
+                                  <option value="poster">Posters</option>
+                                  <option value="gallery">Social Media Designs</option>
+                                  <option value="branding">Other Creative Works (Branding / Misc)</option>
+                                  <option value="thumbnail">Thumbnail / Cover</option>
                                 </select>
                               )}
                             </div>

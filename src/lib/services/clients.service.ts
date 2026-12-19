@@ -277,10 +277,10 @@ export async function getPublicClientPortfolio(
     }))
 
     const mediaItems: ProjectMediaWithProject[] = allPublishedMedia
-      .filter(
-        (m) =>
-          projectMap.has(m.project_id) &&
-          (m.client_id === client.id || clientProjectIds.has(m.project_id)),
+      .filter((m) =>
+        m.client_id
+          ? m.client_id === client.id
+          : projectMap.has(m.project_id) && clientProjectIds.has(m.project_id),
       )
       .map((media) => {
         const p = projectMap.get(media.project_id) ?? null
