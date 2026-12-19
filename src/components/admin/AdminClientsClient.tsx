@@ -198,6 +198,8 @@ export function AdminClientsClient({
 
   const [previewVideo, setPreviewVideo] =
     useState<ProjectMediaWithProject | null>(null)
+  const [previewImage, setPreviewImage] =
+    useState<ProjectMediaWithProject | null>(null)
   const [deleteTarget, setDeleteTarget] =
     useState<ProjectMediaWithProject | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -921,7 +923,7 @@ export function AdminClientsClient({
                           : 'text-neutral-300'
                       }`}
                     >
-                      Posters &amp; Designs
+                      Posters
                     </button>
                     <button
                       type="button"
@@ -932,7 +934,7 @@ export function AdminClientsClient({
                           : 'text-neutral-300'
                       }`}
                     >
-                      External Video &amp; Metrics
+                      Videos
                     </button>
                   </div>
                   <button
@@ -961,9 +963,9 @@ export function AdminClientsClient({
                       onChange={(e) => setPosterRole(e.target.value as MediaRole)}
                       className="rounded-lg border border-white/10 bg-[#0c0e12] px-3 py-2 text-xs text-white"
                     >
-                      <option value="poster">Posters</option>
-                      <option value="gallery">Images / Social Media Designs</option>
-                      <option value="branding">Other Works (Branding / Misc)</option>
+                      <option value="poster">Poster</option>
+                      <option value="gallery">Image / Design (shown in Posters)</option>
+                      <option value="branding">Branding / Artwork (shown in Posters)</option>
                       <option value="thumbnail">Thumbnail / Cover</option>
                     </select>
                     <select
@@ -1027,8 +1029,7 @@ export function AdminClientsClient({
                       Upload Posters, Branding or Social Creatives (JPEG, PNG, WebP, AVIF)
                     </span>
                     <span className="mt-1 text-[11px] text-neutral-400">
-                      Uploads securely to MongoDB GridFS and links directly to{' '}
-                      {selectedClient.name}
+                      Published posters appear automatically in the public gallery under Posters &amp; All Works
                     </span>
                     <input
                       type="file"
@@ -1349,8 +1350,8 @@ export function AdminClientsClient({
                     className="rounded-lg border border-white/10 bg-[#0c0e12] px-2.5 py-1.5 text-xs text-white"
                   >
                     <option value="all">All Works</option>
-                    <option value="image">Images &amp; Posters</option>
-                    <option value="video">External Videos</option>
+                    <option value="image">Posters</option>
+                    <option value="video">Videos</option>
                     <option value="featured">Featured / Viral Only</option>
                     <option value="draft">Drafts Only</option>
                   </select>
@@ -1452,7 +1453,7 @@ export function AdminClientsClient({
                             >
                               <ArrowDown className="h-3 w-3" />
                             </button>
-                            {item.media_type === 'video' && (
+                            {item.media_type === 'video' ? (
                               <>
                                 <button
                                   type="button"
@@ -1489,6 +1490,15 @@ export function AdminClientsClient({
                                     : 'Feature'}
                                 </button>
                               </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewImage(item)}
+                                className="rounded border border-white/10 p-1.5 text-neutral-300 hover:bg-white/10"
+                                title="Preview poster"
+                              >
+                                <Eye className="h-3 w-3" />
+                              </button>
                             )}
                             <button
                               type="button"
@@ -1580,9 +1590,9 @@ export function AdminClientsClient({
                                   }
                                   className="rounded-lg border border-white/10 bg-[#12151c] px-3 py-1.5 text-xs text-white"
                                 >
-                                  <option value="poster">Posters</option>
-                                  <option value="gallery">Images / Social Media Designs</option>
-                                  <option value="branding">Other Works (Branding / Misc)</option>
+                                  <option value="poster">Poster</option>
+                                  <option value="gallery">Image / Design (shown in Posters)</option>
+                                  <option value="branding">Branding / Artwork (shown in Posters)</option>
                                   <option value="thumbnail">Thumbnail / Cover</option>
                                 </select>
                               )}
@@ -1765,6 +1775,42 @@ export function AdminClientsClient({
               </button>
             </div>
             <VideoEmbedPlayer media={previewVideo} dark autoActivate />
+          </div>
+        </div>
+      )}
+
+      {/* Poster Preview Modal */}
+      {previewImage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setPreviewImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#12151c] p-4"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-semibold text-white">
+                {previewImage.title || previewImage.caption || 'Poster Preview'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label="Close poster preview"
+                className="rounded p-1 text-neutral-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex max-h-[75vh] items-center justify-center overflow-auto rounded-xl bg-[#0c0e12] p-2">
+              <img
+                src={previewImage.media_url}
+                alt={previewImage.alt_text || previewImage.title || 'Poster preview'}
+                className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
           </div>
         </div>
       )}

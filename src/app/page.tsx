@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { SiteHeader } from '@/components/layout/SiteHeader'
-import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
+import { GlobalWorkGallery } from '@/components/portfolio/GlobalWorkGallery'
 import { HeroVideoShowcase } from '@/components/portfolio/HeroVideoShowcase'
 import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
 import {
@@ -46,7 +46,6 @@ export default async function HomePage() {
     configured,
     siteSettings,
     categories,
-    clients,
     featuredProjects,
     projects,
     globalMedia,
@@ -154,12 +153,8 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 3. EXPLORE THE CRAFT — HANGING CLIENT RAIL + UNIFIED GLOBAL WORK SHOWCASE */}
-        <HangingFlipCards
-          clients={clients}
-          projects={projects}
-          globalMedia={globalMedia}
-        />
+        {/* 3. UNIFIED CREATIVE WORKS GALLERY */}
+        <GlobalWorkGallery items={globalMedia} />
 
         {/* 4. FEATURED VIDEO & REEL SHOWCASE */}
         {showcaseVideos.length > 0 && (
@@ -170,7 +165,7 @@ export default async function HomePage() {
                 eyebrow="Motion & Reels"
                 heading="Featured video productions."
                 description="Official Instagram Reel embeds and motion highlights selected from published studio works."
-                showClientLinks
+                showClientLinks={false}
                 rightSlot={
                   <Link
                     href="/portfolio"

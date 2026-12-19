@@ -38,7 +38,6 @@ export interface ShowcaseHomeData {
   configured: boolean
   siteSettings: SiteSettings
   categories: Category[]
-  clients: ClientWithStats[]
   featuredProjects: ProjectWithRelations[]
   projects: ProjectWithRelations[]
   globalMedia: ProjectMediaWithProject[]
@@ -233,7 +232,6 @@ const getCachedShowcaseHomeData = unstable_cache(
     const maxHeroActive = siteSettings.hero_max_active_videos ?? 5
     const [
       categories,
-      clients,
       featuredProjects,
       projects,
       globalMedia,
@@ -241,7 +239,6 @@ const getCachedShowcaseHomeData = unstable_cache(
       heroVideos,
     ] = await Promise.all([
       listActiveCategories(),
-      listPublicClientsWithStats(),
       listFeaturedProjects(6),
       listPublishedProjects({
         sortBy: 'display_order',
@@ -258,7 +255,6 @@ const getCachedShowcaseHomeData = unstable_cache(
       configured: true,
       siteSettings,
       categories,
-      clients,
       featuredProjects,
       projects,
       globalMedia,
@@ -266,7 +262,7 @@ const getCachedShowcaseHomeData = unstable_cache(
       heroVideos,
     }
   },
-  ['public-home-showcase-v3'],
+  ['public-home-showcase-v4'],
   { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
@@ -277,7 +273,6 @@ const _fetchShowcaseHomeData = cache(
         configured: false,
         siteSettings: DEFAULT_SITE_SETTINGS,
         categories: [],
-        clients: [],
         featuredProjects: [],
         projects: [],
         globalMedia: [],
@@ -293,7 +288,6 @@ const _fetchShowcaseHomeData = cache(
         configured: true,
         siteSettings: DEFAULT_SITE_SETTINGS,
         categories: [],
-        clients: [],
         featuredProjects: [],
         projects: [],
         globalMedia: [],
