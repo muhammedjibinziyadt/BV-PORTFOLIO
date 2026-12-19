@@ -141,6 +141,7 @@ export default async function HomePage() {
                     <Link
                       key={category.id}
                       href={`/portfolio?category=${encodeURIComponent(category.slug)}`}
+                      prefetch={false}
                       className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#0a0b0d] transition-all hover:border-[#00d26a] hover:bg-[#0a0b0d] hover:text-white"
                     >
                       <span className="h-1.5 w-1.5 rounded-full bg-[#00d26a]" />
@@ -163,7 +164,7 @@ export default async function HomePage() {
         <HangingFlipCards projects={projects} />
 
         {/* 5. EDITORIAL BENTO STORYTELLING / PROCESS */}
-        <section id="agency-process" className="py-20 sm:py-28">
+        <section id="agency-process" className="cv-auto py-20 sm:py-28">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
             <Reveal className="text-center">
               <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6b7280]">
@@ -272,7 +273,7 @@ export default async function HomePage() {
         </section>
 
         {/* 6. SELECTED WORKS HORIZONTAL ROW */}
-        <section id="selected-works" className="border-t border-black/[0.06] py-20 sm:py-24">
+        <section id="selected-works" className="cv-auto border-t border-black/[0.06] py-20 sm:py-24">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
@@ -306,6 +307,7 @@ export default async function HomePage() {
                     <Link
                       key={project.id}
                       href={`/portfolio/${project.slug}`}
+                      prefetch={false}
                       className="group block"
                     >
                       <div className="relative aspect-[4/5] overflow-hidden rounded-[22px] border border-black/[0.06] bg-[#f3f4f6]">
@@ -353,6 +355,7 @@ export default async function HomePage() {
                 </p>
                 <Link
                   href="/admin"
+                  prefetch={false}
                   className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#0a0b0d] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#00d26a] hover:text-[#0a0b0d]"
                 >
                   <span>Go to Admin Studio</span>
@@ -365,7 +368,7 @@ export default async function HomePage() {
 
         {/* 7. SPOTLIGHT MOSAIC */}
         {projects.length > 0 && (
-          <section className="py-12 sm:py-20">
+          <section className="cv-auto py-12 sm:py-20">
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
               <SpotlightMosaic projects={projects} />
             </div>
@@ -374,7 +377,7 @@ export default async function HomePage() {
 
         {/* 7b. FEATURED VIDEO & REEL SHOWCASE */}
         {showcaseVideos.length > 0 && (
-          <section className="border-t border-black/[0.06] py-16 sm:py-24">
+          <section className="cv-auto border-t border-black/[0.06] py-16 sm:py-24">
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
               <ReelsGallery
                 videos={showcaseVideos}
@@ -397,7 +400,7 @@ export default async function HomePage() {
         )}
 
         {/* 8. AGENCY INTRODUCTION + KINETIC GREEN MARQUEE */}
-        <section id="agency-intro" className="py-16 sm:py-24">
+        <section id="agency-intro" className="cv-auto py-16 sm:py-24">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
             <div className="overflow-hidden rounded-[28px] bg-[#b8ff3b] py-6 text-[#0a0b0d] shadow-sm sm:py-8">
               <div className="animate-marquee flex items-center gap-8 whitespace-nowrap text-2xl font-semibold tracking-[-0.03em] sm:text-4xl">
@@ -434,7 +437,7 @@ export default async function HomePage() {
         </section>
 
         {/* 9. SPLIT DUAL CONTACT & ARCHIVE CARDS */}
-        <section id="contact" className="pb-20 pt-4 sm:pb-28">
+        <section id="contact" className="cv-auto pb-20 pt-4 sm:pb-28">
           <div className="mx-auto grid max-w-[1320px] gap-6 px-5 sm:px-8 md:grid-cols-2">
             <div className="flex min-h-[300px] flex-col justify-between rounded-[28px] bg-[#0a0b0d] p-8 text-white sm:p-10">
               <div>

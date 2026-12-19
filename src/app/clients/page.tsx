@@ -94,7 +94,8 @@ export default async function ClientsShowcasePage() {
                 <Link
                   key={client.id}
                   href={`/clients/${client.slug}`}
-                  className="group flex flex-col justify-between overflow-hidden rounded-[26px] border border-black/[0.07] bg-white p-6 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-[#00d26a]/60 hover:shadow-[0_24px_50px_-20px_rgba(10,11,13,0.18)]"
+                  prefetch={false}
+                  className="group flex flex-col justify-between overflow-hidden rounded-[26px] border border-black/[0.07] bg-white p-6 shadow-xs transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-1 hover:border-[#00d26a]/60 hover:shadow-[0_24px_50px_-20px_rgba(10,11,13,0.18)]"
                 >
                   <div>
                     {/* Visual Header: Logo + Index + Works Count */}
@@ -206,6 +207,7 @@ export default async function ClientsShowcasePage() {
             </p>
             <Link
               href="/admin/clients"
+              prefetch={false}
               className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-[#0a0b0d] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#00d26a] hover:text-[#0a0b0d]"
             >
               <span>Manage Clients in Admin</span>

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-canvas: #fafafb;
   --color-surface: #f3f4f6;
@@ -15,7 +15,6 @@
 
 @layer base {
   html {
-    scroll-behavior: smooth;
     background-color: #fafafb;
     color: #0a0b0d;
     font-family: var(--font-sans);
@@ -76,14 +75,20 @@
   animation: shimmer-sweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Offscreen layout/paint skipping for silky scroll */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
+}
+
 /* Gentle Floating Motion for Media Cloud */
 @keyframes gentle-float {
   0%,
   100% {
-    transform: translateY(0px);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-7px);
+    transform: translate3d(0, -6px, 0);
   }
 }
 
@@ -98,25 +103,25 @@
 @keyframes hero-card-enter {
   0% {
     opacity: 0;
-    transform: translateY(22px) scale(0.94);
+    transform: translate3d(0, 20px, 0) scale(0.95);
   }
   100% {
     opacity: 1;
-    transform: translateY(0px) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 .hero-deck-enter {
-  animation: hero-card-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hero-card-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Kinetic Marquee Ticker (Reference Video 2) */
 @keyframes marquee-scroll {
   0% {
-    transform: translateX(0%);
+    transform: translate3d(0%, 0, 0);
   }
   100% {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 

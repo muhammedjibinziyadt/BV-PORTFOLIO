@@ -1,14 +1,19 @@
 import { Readable } from 'node:stream'
+import type { GridFSBucket } from 'mongodb'
 import { NextResponse, type NextRequest } from 'next/server'
-import { getGridFSBucket, getMongoDb, isMongoConfigured } from '@/lib/mongodb'
-import { isValidGridFSBucket, sanitizeStoragePath } from '@/lib/mongodb/gridfs'
+import { getMongoDb, isMongoConfigured } from '@/lib/mongodb'
+import {
+  findCachedGridFSFile,
+  isValidGridFSBucket,
+  sanitizeStoragePath,
+} from '@/lib/mongodb/gridfs'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // Cap open-ended Range requests (e.g. `bytes=0-`) so 5 simultaneous Hero MP4s
 // receive headers + opening frames immediately without saturating connections.
-const MAX_OPEN_RANGE_BYTES = 1536 * 1024 // 1.5 MB per open-ended slice
+const MAX_OPEN_RANGE_BYTES = 1024 * 1024 // 1 MB per open-ended slice
 
 async function findGridFSFile(bucketName: string, rawSegments: string[]) {
   if (!isMongoConfigured() || !isValidGridFSBucket(bucketName)) {
@@ -20,12 +25,11 @@ async function findGridFSFile(bucketName: string, rawSegments: string[]) {
   if (!storagePath) return null
 
   const db = await getMongoDb()
-  const bucket = getGridFSBucket(db, bucketName)
-  const fileDoc = await bucket
-    .find({ filename: storagePath })
-    .sort({ uploadDate: -1 })
-    .limit(1)
-    .next()
+  const { bucket, fileDoc } = await findCachedGridFSFile(
+    db,
+    bucketName,
+    storagePath,
+  )
 
   if (!fileDoc) return null
   return { bucket, fileDoc }
@@ -50,7 +54,7 @@ function getContentType(fileDoc: {
 }
 
 function gridFsStreamToWeb(
-  downloadStream: ReturnType<ReturnType<typeof getGridFSBucket>['openDownloadStream']>,
+  downloadStream: ReturnType<GridFSBucket['openDownloadStream']>,
   signal: AbortSignal,
 ): ReadableStream<Uint8Array> {
   const onAbort = () => {

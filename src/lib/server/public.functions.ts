@@ -105,7 +105,7 @@ const getCachedClientsShowcase = unstable_cache(
     }
   },
   ['public-clients-showcase'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchClientsShowcaseData = cache(
@@ -166,7 +166,7 @@ const getCachedClientPortfolio = unstable_cache(
     }
   },
   ['public-client-detail'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchClientPortfolioData = cache(
@@ -208,7 +208,7 @@ export async function fetchClientPortfolioData(input: {
 const getCachedSiteSettings = unstable_cache(
   async () => getSiteSettings(),
   ['public-site-settings'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchSiteSettingsFn = cache(async (): Promise<SiteSettings> => {
@@ -258,7 +258,7 @@ const getCachedShowcaseHomeData = unstable_cache(
     }
   },
   ['public-home-showcase'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchShowcaseHomeData = cache(
@@ -325,7 +325,7 @@ const getCachedPortfolioPage = unstable_cache(
     }
   },
   ['public-portfolio-page'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchPortfolioPageData = cache(
@@ -447,7 +447,7 @@ const getCachedPublishedProjectDetail = unstable_cache(
     }
   },
   ['public-project-detail'],
-  { revalidate: 60, tags: [PUBLIC_CACHE_TAG] },
+  { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
 const _fetchProjectDetailData = cache(

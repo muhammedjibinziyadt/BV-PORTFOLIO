@@ -77,6 +77,7 @@ export function HeroVideoShowcase({
   )
   const [unmutedId, setUnmutedId] = useState<string | null>(null)
   const [isInView, setIsInView] = useState(true)
+  const [isTabVisible, setIsTabVisible] = useState(true)
   const [playingIds, setPlayingIds] = useState<Record<string, boolean>>({})
   const [errorIds, setErrorIds] = useState<Record<string, boolean>>({})
   const [retryCounts, setRetryCounts] = useState<Record<string, number>>({})
@@ -85,10 +86,23 @@ export function HeroVideoShowcase({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({})
 
+  const shouldPlayVideos = isInView && isTabVisible
+
   // Clamp centerIndex cleanly if videos array changes
   useEffect(() => {
     setCenterIndex(getDefaultCenterIndex(displayVideos.length))
   }, [displayVideos.length])
+
+  // Pause background decoding when tab is hidden
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const onVisChange = () => {
+      setIsTabVisible(!document.hidden)
+    }
+    onVisChange()
+    document.addEventListener('visibilitychange', onVisChange)
+    return () => document.removeEventListener('visibilitychange', onVisChange)
+  }, [])
 
   // Track showcase visibility via IntersectionObserver to manage autoplay & resources cleanly
   useEffect(() => {
@@ -102,7 +116,7 @@ export function HeroVideoShowcase({
           setIsInView(entry.isIntersecting)
         }
       },
-      { threshold: 0.12 },
+      { threshold: 0.05 },
     )
 
     observer.observe(node)
@@ -112,13 +126,16 @@ export function HeroVideoShowcase({
   const attemptPlay = useCallback(
     (id: string) => {
       const el = videoRefs.current[id]
-      if (!el || !isInView) return
+      if (!el || !shouldPlayVideos) return
 
       const shouldMute = unmutedId !== id
-      el.muted = shouldMute
+      if (el.muted !== shouldMute) {
+        el.muted = shouldMute
+      }
       if (shouldMute) {
         el.defaultMuted = true
       }
+      if (!el.paused) return
 
       const promise = el.play()
       if (promise && typeof promise.catch === 'function') {
@@ -133,23 +150,23 @@ export function HeroVideoShowcase({
         })
       }
     },
-    [isInView, unmutedId],
+    [shouldPlayVideos, unmutedId],
   )
 
-  // Pause when offscreen, autoplay muted when entering viewport
+  // Pause when offscreen or hidden tab, autoplay muted when visible
   useEffect(() => {
     for (const v of displayVideos) {
       const el = videoRefs.current[v.id]
       if (!el) continue
-      if (isInView) {
+      if (shouldPlayVideos) {
         attemptPlay(v.id)
-      } else {
+      } else if (!el.paused) {
         try {
           el.pause()
         } catch {}
       }
     }
-  }, [attemptPlay, displayVideos, isInView])
+  }, [attemptPlay, displayVideos, shouldPlayVideos])
 
   // Keep muted state synchronized on all mounted videos
   useEffect(() => {
@@ -234,13 +251,6 @@ export function HeroVideoShowcase({
                 ? `${video.video_url}${video.video_url.includes('?') ? '&' : '?'}r=${retryTick}`
                 : video.video_url
 
-            const floatClass =
-              slot === 0
-                ? ''
-                : Math.abs(slot) === 1
-                  ? 'sm:animate-float-slow'
-                  : 'sm:animate-float-delayed'
-
             return (
               <div
                 key={video.id}
@@ -255,17 +265,18 @@ export function HeroVideoShowcase({
                   }
                 }}
                 data-hero-card-slot={slot}
+                style={{ contain: 'layout paint style' }}
                 className={cn(
-                  'group absolute aspect-[9/16] w-[156px] cursor-pointer select-none overflow-hidden rounded-[22px] bg-[#0a0b0d] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:w-[196px] sm:rounded-[24px] lg:w-[222px] lg:rounded-[26px]',
+                  'group absolute aspect-[9/16] w-[156px] cursor-pointer select-none overflow-hidden rounded-[22px] bg-[#0a0b0d] transition-[transform,opacity,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[196px] sm:rounded-[24px] lg:w-[222px] lg:rounded-[26px]',
                   isCenter
-                    ? 'border border-[#00d26a]/65 shadow-[0_28px_60px_-14px_rgba(10,11,13,0.45),0_0_0_1px_rgba(0,210,106,0.22)] hover:-translate-y-2 hover:scale-[1.02]'
-                    : 'border border-black/15 shadow-[0_20px_42px_-16px_rgba(10,11,13,0.32)] hover:z-40 hover:-translate-y-3 hover:border-[#00d26a]/55 hover:brightness-105',
+                    ? 'border border-[#00d26a]/65 shadow-[0_24px_48px_-14px_rgba(10,11,13,0.42),0_0_0_1px_rgba(0,210,106,0.22)] hover:-translate-y-2 hover:scale-[1.02]'
+                    : 'border border-black/15 shadow-[0_18px_36px_-16px_rgba(10,11,13,0.28)] hover:z-40 hover:-translate-y-2.5 hover:border-[#00d26a]/55',
                   SLOT_CLASSES[slot],
                 )}
               >
                 <div
-                  className={cn('relative h-full w-full', floatClass)}
-                  style={{ transform: SLOT_INLINE_3D[slot] }}
+                  className="relative h-full w-full"
+                  style={{ transform: `${SLOT_INLINE_3D[slot]} translateZ(0)` }}
                 >
                   {/* Fallback gradient when thumbnail hasn't loaded or failed */}
                   <div className="absolute inset-0 bg-gradient-to-br from-[#0a0b0d] via-[#101c16] to-[#063822]" />
@@ -309,14 +320,19 @@ export function HeroVideoShowcase({
                           prev[video.id] ? prev : { ...prev, [video.id]: true },
                         )
                       }
-                      onTimeUpdate={(e) => {
-                        if (e.currentTarget.currentTime > 0.02 && !playingIds[video.id]) {
-                          setPlayingIds((prev) => ({
-                            ...prev,
-                            [video.id]: true,
-                          }))
-                        }
-                      }}
+                      onTimeUpdate={
+                        isPlaying
+                          ? undefined
+                          : (e) => {
+                              if (e.currentTarget.currentTime > 0.02) {
+                                setPlayingIds((prev) =>
+                                  prev[video.id]
+                                    ? prev
+                                    : { ...prev, [video.id]: true },
+                                )
+                              }
+                            }
+                      }
                       onError={() => {
                         // One automatic background retry before surfacing fallback
                         if (retryTick < 1) {
@@ -337,7 +353,7 @@ export function HeroVideoShowcase({
 
                   {/* Retry Button Only When Video Stream Cannot Play */}
                   {hasError && (
-                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/55 p-3 text-center text-white backdrop-blur-xs">
+                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/75 p-3 text-center text-white">
                       <button
                         type="button"
                         onClick={(e) => handleRetryVideo(e, video.id)}
@@ -349,9 +365,9 @@ export function HeroVideoShowcase({
                     </div>
                   )}
 
-                  {/* Subtle Top & Bottom Framing Overlay */}
+                  {/* Subtle Top & Bottom Framing Overlay (no backdrop-blur over moving video texture) */}
                   <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between p-2.5 sm:p-3">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[#b8ff3b] backdrop-blur-sm">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[#b8ff3b]">
                       <span
                         className={cn(
                           'h-1.5 w-1.5 rounded-full',
@@ -371,7 +387,7 @@ export function HeroVideoShowcase({
                           : `Mute ${video.title}`
                       }
                       className={cn(
-                        'pointer-events-auto inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white backdrop-blur-md transition-all hover:border-[#00d26a] hover:bg-[#00d26a] hover:text-[#0a0b0d] sm:h-8 sm:w-8',
+                        'pointer-events-auto inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/75 text-white transition-[opacity,background-color,border-color,color] hover:border-[#00d26a] hover:bg-[#00d26a] hover:text-[#0a0b0d] sm:h-8 sm:w-8',
                         isCenter
                           ? 'opacity-100'
                           : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',

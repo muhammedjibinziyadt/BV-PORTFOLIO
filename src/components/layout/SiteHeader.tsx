@@ -20,7 +20,10 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
   const pathname = usePathname() || '/'
 
   return (
-    <header className="sticky top-0 z-40 border-b border-black/[0.05] bg-[#fafafb]/85 backdrop-blur-md">
+    <header
+      style={{ contain: 'layout style' }}
+      className="sticky top-0 z-40 border-b border-black/[0.06] bg-[#fafafb]/96"
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-[#0a0b0d] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
@@ -59,6 +62,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
               <Link
                 key={item.label}
                 href={item.hash ? `${item.to}#${item.hash}` : item.to}
+                prefetch={item.hash ? false : undefined}
                 className={cn(
                   'inline-flex items-center gap-1.5 text-[13px] font-medium transition-colors',
                   isActive
@@ -88,6 +92,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
           </Link>
           <Link
             href="/admin"
+            prefetch={false}
             title="Admin Studio"
             aria-label="Admin Studio"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-[#0a0b0d] transition-colors hover:border-black/25 hover:bg-black/[0.03]"
@@ -115,6 +120,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
               <Link
                 key={item.label}
                 href={item.hash ? `${item.to}#${item.hash}` : item.to}
+                prefetch={false}
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-[#0a0b0d] hover:bg-[#f3f4f6]"
               >
@@ -132,6 +138,7 @@ export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string })
               </Link>
               <Link
                 href="/admin"
+                prefetch={false}
                 onClick={() => setMobileOpen(false)}
                 className="rounded-full border border-black/15 px-4 py-2.5 text-xs font-medium text-[#0a0b0d]"
               >

@@ -206,7 +206,7 @@ export function HangingFlipCards({ projects }: HangingFlipCardsProps) {
                             {/* FRONT FACE */}
                             <div
                               className={cn(
-                                'backface-hidden rotate-y-0 absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.08] bg-white p-4 shadow-[0_18px_36px_-18px_rgba(10,11,13,0.2)] transition-shadow duration-300 group-hover:shadow-[0_24px_48px_-16px_rgba(10,11,13,0.28)]',
+                                'backface-hidden rotate-y-0 absolute inset-0 flex flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.08] bg-white p-4 shadow-[0_18px_36px_-18px_rgba(10,11,13,0.2)]',
                                 isFlipped
                                   ? 'pointer-events-none'
                                   : 'pointer-events-auto',
@@ -261,7 +261,7 @@ export function HangingFlipCards({ projects }: HangingFlipCardsProps) {
                                 </p>
                                 <div className="mt-3 flex items-center justify-between border-t border-black/[0.06] pt-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-[#6b7280]">
                                   <span>Flip Details</span>
-                                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#00d26a]/30 bg-[#00d26a]/10 text-[#00a854] transition-all duration-300 group-hover:rotate-90 group-hover:bg-[#00d26a] group-hover:text-[#0a0b0d]">
+                                  <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#00d26a]/30 bg-[#00d26a]/10 text-[#00a854] transition-[transform,background-color,color] duration-300 group-hover:rotate-90 group-hover:bg-[#00d26a] group-hover:text-[#0a0b0d]">
                                     <RotateCw className="h-3 w-3" />
                                   </span>
                                 </div>
@@ -330,6 +330,7 @@ export function HangingFlipCards({ projects }: HangingFlipCardsProps) {
 
                                 <Link
                                   href={detailHref}
+                                  prefetch={false}
                                   onClick={(e) => e.stopPropagation()}
                                   className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#0a0b0d] px-3.5 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#00d26a] hover:text-[#0a0b0d]"
                                 >

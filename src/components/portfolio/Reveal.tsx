@@ -35,7 +35,7 @@ export function Reveal({ children, className, delayMs = 0 }: RevealProps) {
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' },
+      { threshold: 0.08, rootMargin: '80px 0px -10px 0px' },
     )
 
     observer.observe(el)
@@ -45,10 +45,13 @@ export function Reveal({ children, className, delayMs = 0 }: RevealProps) {
   return (
     <div
       ref={ref}
-      style={{ transitionDelay: `${delayMs}ms` }}
+      style={{
+        transitionDelay: `${delayMs}ms`,
+        willChange: visible ? 'auto' : 'transform, opacity',
+      }}
       className={cn(
-        'transition-all duration-700 ease-out will-change-transform',
-        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0',
+        'transition-[transform,opacity] duration-500 ease-out',
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0',
         className,
       )}
     >

@@ -28,13 +28,33 @@ export function ReelsGallery({
   className,
   rightSlot,
 }: ReelsGalleryProps) {
+  const sectionRef = useRef<HTMLElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [motionPaused, setMotionPaused] = useState(false)
   const [canAutoGlide, setCanAutoGlide] = useState(false)
+  const [isVisible, setIsVisible] = useState(false)
 
   const activeFocusId = hoveredId ?? selectedId
+
+  // Pause background auto-glide completely while off-screen
+  useEffect(() => {
+    const sec = sectionRef.current
+    if (!sec || typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (entry) setIsVisible(entry.isIntersecting)
+      },
+      { threshold: 0.05 },
+    )
+    io.observe(sec)
+    return () => io.disconnect()
+  }, [])
 
   // Detect whether horizontal overflow exists (mobile, tablet, or 6+ reels on desktop)
   useEffect(() => {
@@ -50,10 +70,18 @@ export function ReelsGallery({
     return () => ro.disconnect()
   }, [videos.length])
 
-  // Gentle smooth continuous carousel motion (pauses on hover, selection, touch, or reduced-motion)
+  // Gentle smooth continuous carousel motion (only while visible; pauses on hover, selection, touch, or reduced-motion)
   useEffect(() => {
     const el = trackRef.current
-    if (!el || !canAutoGlide || motionPaused || activeFocusId !== null) return
+    if (
+      !el ||
+      !isVisible ||
+      !canAutoGlide ||
+      motionPaused ||
+      activeFocusId !== null
+    ) {
+      return
+    }
     if (
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -81,7 +109,7 @@ export function ReelsGallery({
       const dt = Math.min(ts - lastTs, 64)
       lastTs = ts
 
-      if (!isPointerDown && el) {
+      if (!isPointerDown && !document.hidden && el) {
         const maxScroll = el.scrollWidth - el.clientWidth
         if (maxScroll > 12) {
           const step = (dt / 1000) * 28 * direction
@@ -103,7 +131,7 @@ export function ReelsGallery({
       el.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
     }
-  }, [canAutoGlide, motionPaused, activeFocusId])
+  }, [isVisible, canAutoGlide, motionPaused, activeFocusId])
 
   if (videos.length === 0) return null
 
@@ -117,6 +145,7 @@ export function ReelsGallery({
 
   return (
     <section
+      ref={sectionRef}
       id={id}
       aria-label="Instagram Reel Showcase Gallery"
       className={cn(
@@ -124,10 +153,10 @@ export function ReelsGallery({
         className,
       )}
     >
-      {/* Subtle Studio Spotlight Glow */}
+      {/* Subtle Studio Spotlight Glow (composited radial gradient instead of heavy blur filter) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-36 left-1/2 h-72 w-[720px] -translate-x-1/2 rounded-full bg-[#00d26a]/10 blur-[110px]"
+        className="pointer-events-none absolute -top-28 left-1/2 h-80 w-[760px] -translate-x-1/2 bg-[radial-gradient(ellipse_at_center,rgba(0,210,106,0.13)_0%,transparent_70%)]"
       />
 
       <div className="relative z-10 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
@@ -225,7 +254,7 @@ export function ReelsGallery({
                 setSelectedId((prev) => (prev === video.id ? null : video.id))
               }
               className={cn(
-                'w-[70vw] shrink-0 snap-start transition-all duration-300 ease-out sm:w-[46vw] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-64px)/5)]',
+                'w-[70vw] shrink-0 snap-start transition-[transform,opacity] duration-300 ease-out sm:w-[46vw] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-64px)/5)]',
                 isFocused && 'z-20 -translate-y-2 scale-[1.04]',
                 isDimmed && 'scale-[0.97] opacity-75',
               )}

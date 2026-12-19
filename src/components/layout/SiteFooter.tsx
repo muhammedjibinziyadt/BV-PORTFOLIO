@@ -67,6 +67,7 @@ export function SiteFooter({
                 <li>
                   <Link
                     href="/#selected-works"
+                    prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Selected Works
@@ -75,6 +76,7 @@ export function SiteFooter({
                 <li>
                   <Link
                     href="/#agency-process"
+                    prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Creative Process
@@ -91,6 +93,7 @@ export function SiteFooter({
                 <li>
                   <Link
                     href="/#agency-intro"
+                    prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     About Studio
@@ -99,6 +102,7 @@ export function SiteFooter({
                 <li>
                   <Link
                     href="/#contact"
+                    prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
                     Start a Project
@@ -107,6 +111,7 @@ export function SiteFooter({
                 <li>
                   <Link
                     href="/admin"
+                    prefetch={false}
                     className="inline-flex items-center gap-1 transition-colors hover:text-[#0a0b0d]"
                   >
                     <span>Admin CMS</span>

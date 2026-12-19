@@ -223,7 +223,7 @@ const getCachedAdminProfile = unstable_cache(
     return doc
   },
   ['admin-profile-by-uid'],
-  { revalidate: 15, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 const getFastAdminSession = cache(
@@ -287,7 +287,7 @@ const getCachedAdminOverviewSnapshot = unstable_cache(
     return { metrics, recentProjects, recentActivities }
   },
   ['admin-overview-snapshot'],
-  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 const getCachedAdminProjectsAndCategories = unstable_cache(
@@ -323,7 +323,7 @@ const getCachedAdminProjectsAndCategories = unstable_cache(
     return { projects, categories, mediaRows }
   },
   ['admin-projects-categories'],
-  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 const getCachedAdminClientsSnapshot = unstable_cache(
@@ -427,7 +427,7 @@ const getCachedAdminClientsSnapshot = unstable_cache(
     return { clients, mediaItems, projects, categories }
   },
   ['admin-clients-snapshot'],
-  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 const getCachedAdminHeroVideosSnapshot = unstable_cache(
@@ -460,13 +460,13 @@ const getCachedAdminHeroVideosSnapshot = unstable_cache(
     }
   },
   ['admin-hero-videos-snapshot'],
-  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 const getCachedAdminSettings = unstable_cache(
   async () => getSiteSettings(),
   ['admin-site-settings'],
-  { revalidate: 30, tags: [ADMIN_CACHE_TAG] },
+  { revalidate: 300, tags: [ADMIN_CACHE_TAG] },
 )
 
 export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewState> {
