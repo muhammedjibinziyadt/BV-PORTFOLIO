@@ -20,7 +20,7 @@ Every project detail page (`/portfolio/[slug]`) is composed of 8 modular, indepe
 
 ---
 
-## 2. Relational Database Schema (Supabase PostgreSQL)
+## 2. MongoDB Collections & Schema Design
 
 Using normalized child tables for repeatable/reorderable items paired with typed `JSONB` for section-specific fields and background configurations gives strict referential integrity, clean ordering queries, and zero-downtime extensibility.
 
@@ -66,7 +66,7 @@ Using normalized child tables for repeatable/reorderable items paired with typed
 5. **`project_showcase_items`**
    - `id` (`uuid`, PK), `project_id` (`uuid`, FK cascade)
    - `media_type` (`text check (media_type in ('image', 'video', 'instagram_reel', 'instagram_post')) not null`)
-   - `media_url` (`text`) — Supabase Storage or external asset URL for uploaded images/videos
+   - `media_url` (`text`) — MongoDB GridFS `/api/files/...` or external video embed URL
    - `thumbnail_url` (`text`) — poster frame for videos or optional custom cover for Instagram embeds
    - `instagram_url` (`text`) — canonical Instagram URL
    - `instagram_shortcode` (`text`) — validated shortcode (`^[A-Za-z0-9_-]+$`)
@@ -85,19 +85,18 @@ Using normalized child tables for repeatable/reorderable items paired with typed
 8. **`admin_users`** *(or `app_metadata.role = 'admin'`)*
    - `user_id` (`uuid`, PK, FK -> `auth.users.id` `on delete cascade`), `email` (`text unique not null`), `role` (`text default 'admin'`), `created_at` (`timestamptz default now()`).
 
-### 2.2 Row Level Security (RLS) Policy Matrix
+### 2.2 Authorization Matrix
 
-Helper function: `public.is_admin()` (`SECURITY DEFINER`, `SET search_path = public`) checks `EXISTS (SELECT 1 FROM public.admin_users WHERE user_id = auth.uid())`.
+Helper function: `requireAdmin()` verifies the HTTP-only HMAC-SHA256 cookie and confirms an active `admin` or `super_admin` document in `admin_profiles`.
 
-| Table | Public (`anon` / non-admin) | Admin (`is_admin() = true`) |
+| Collection | Public | Admin (`requireAdmin()`) |
 |---|---|---|
-| `projects` | `SELECT` where `status = 'published'` | Full CRUD |
-| `project_sections` | `SELECT` where parent project `status = 'published'` AND `is_visible = true` | Full CRUD |
-| `project_services`, `project_overview_blocks`, `project_showcase_items`, `project_metrics` | `SELECT` where parent project `status = 'published'` AND `is_visible = true` | Full CRUD |
-| `media_library` | `SELECT` (public assets) | Full CRUD |
-| `admin_users` | No access (`false`) | `SELECT` own row |
+| `projects`, `project_media` | Published & visible only | Full CRUD |
+| `clients`, `categories` | Active only | Full CRUD |
+| `hero_videos` | Active only | Full CRUD |
+| `admin_profiles`, `admin_activity_logs` | No access | Read / Write |
 
-Storage bucket **`portfolio-media`**:
+GridFS buckets (`portfolio-images`, `hero-videos`):
 - Public `SELECT` for rendering published showcase/background assets.
 - Authenticated `INSERT / UPDATE / DELETE` restricted to `public.is_admin()`.
 
@@ -153,7 +152,7 @@ type BackgroundConfig = {
 ## 4. Admin Dashboard Functional Blueprint
 
 1. **Admin Auth & Guard (`/admin/login`)**:
-   - Supabase Auth email/password sign-in, session check in `middleware.ts`, non-admin accounts rejected cleanly.
+   - Signed Admin Cookie email/password (`scrypt`) sign-in; non-admin accounts rejected cleanly.
 2. **Project Manager (`/admin`)**:
    - List all projects, search/filter by status, reorder portfolio listing order, create new project (auto-seeds the 8 default `project_sections` rows), toggle Draft/Published, launch Editor or Live Preview.
 3. **Dynamic Project Detail Editor (`/admin/projects/[id]`)**:
@@ -163,7 +162,7 @@ type BackgroundConfig = {
      - Optional field visibility toggles in Project Info (Client, Industry, Year, Date + custom fields).
      - Live word/character friendly inputs without hardcoded text lock-in.
    - **Media Library Modal**:
-     - Upload new images/logos/backgrounds directly to Supabase Storage (`portfolio-media`) and register in `media_library`, OR select previously uploaded assets.
+     - Upload images/logos directly to MongoDB GridFS (`/api/files/portfolio-images/...`), OR paste external video embed URLs.
    - **Background Customizer Panel**:
      - Toggle between `Default`, `Full Project Page`, and `Individual Section` mode.
      - Image upload / Media Library picker, solid color picker, multi-stop gradient editor, image opacity slider, position/size/repeat/behavior selectors, dark overlay toggle + color + darkness slider, live readability preview card, and **Restore Default** action.

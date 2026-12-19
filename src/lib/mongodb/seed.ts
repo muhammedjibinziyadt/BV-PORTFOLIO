@@ -1,13 +1,6 @@
 import crypto from 'node:crypto'
 import type { Db } from 'mongodb'
-import type {
-  Category,
-  Client,
-  HeroVideo,
-  Project,
-  ProjectMedia,
-  SiteSettings,
-} from '@/types/database'
+import type { Category, Client, SiteSettings } from '@/types/database'
 import { hashPassword } from './auth'
 
 const DEFAULT_ADMIN_EMAIL =
@@ -248,34 +241,6 @@ const SEED_CATEGORIES: Array<Omit<Category, 'id' | 'created_at'>> = [
   },
 ]
 
-async function fetchLegacySupabaseRows<T>(table: string): Promise<T[] | null> {
-  const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-    process.env.VITE_SUPABASE_URL?.trim()
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
-    process.env.VITE_SUPABASE_ANON_KEY?.trim()
-
-  if (!url || !key || url.includes('your-project-id')) {
-    return null
-  }
-
-  try {
-    const res = await fetch(`${url}/rest/v1/${table}?select=*`, {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-      },
-      signal: AbortSignal.timeout(4000),
-    })
-    if (!res.ok) return null
-    const data = (await res.json()) as unknown
-    return Array.isArray(data) ? (data as T[]) : null
-  } catch {
-    return null
-  }
-}
-
 export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
   // 1. Create performance & uniqueness indexes safely (idempotent)
   await Promise.all([
@@ -354,14 +319,12 @@ export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
     })
   }
 
-  // 3. Ensure default Site Settings exist (pull from legacy Supabase if configured)
+  // 3. Ensure default Site Settings exist
   const existingSettings = await db
     .collection('site_settings')
     .findOne({ id: 'default' })
   if (!existingSettings) {
-    const legacySettings =
-      await fetchLegacySupabaseRows<SiteSettings>('site_settings')
-    const baseSettings: SiteSettings = legacySettings?.[0] ?? {
+    const baseSettings: SiteSettings = {
       id: 'default',
       site_title: 'BETROVERSE — Creative & Digital Agency Showcase',
       brand_name: 'Betroverse',
@@ -394,37 +357,18 @@ export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
       updated_at: now,
     }
 
-    await db.collection('site_settings').insertOne({
-      ...baseSettings,
-      id: 'default',
-      hero_max_active_videos: baseSettings.hero_max_active_videos ?? 5,
-      hero_video_max_size_mb: baseSettings.hero_video_max_size_mb ?? 25,
-      updated_at: baseSettings.updated_at || now,
-    })
+    await db.collection('site_settings').insertOne({ ...baseSettings })
   }
 
-  // 4. Import or seed Clients (14 core Betroverse clients)
+  // 4. Seed Clients (14 core Betroverse clients) if collection is empty
   const clientsCount = await db.collection('clients').countDocuments()
   if (clientsCount === 0) {
-    const legacyClients = await fetchLegacySupabaseRows<Client>('clients')
-    const docs =
-      legacyClients && legacyClients.length > 0
-        ? legacyClients.map((c) => ({
-            ...c,
-            id: c.id || crypto.randomUUID(),
-            work_categories: Array.isArray(c.work_categories)
-              ? c.work_categories
-              : [],
-            created_at: c.created_at || now,
-            updated_at: c.updated_at || now,
-          }))
-        : SEED_CLIENTS.map((c) => ({
-            ...c,
-            id: crypto.randomUUID(),
-            created_at: now,
-            updated_at: now,
-          }))
-
+    const docs: Client[] = SEED_CLIENTS.map((c) => ({
+      ...c,
+      id: crypto.randomUUID(),
+      created_at: now,
+      updated_at: now,
+    }))
     if (docs.length > 0) {
       await db.collection('clients').insertMany(docs, { ordered: false }).catch(
         () => undefined,
@@ -432,63 +376,18 @@ export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
     }
   }
 
-  // 5. Import or seed Categories
+  // 5. Seed Categories if collection is empty
   const categoriesCount = await db.collection('categories').countDocuments()
   if (categoriesCount === 0) {
-    const legacyCategories =
-      await fetchLegacySupabaseRows<Category>('categories')
-    const docs =
-      legacyCategories && legacyCategories.length > 0
-        ? legacyCategories.map((c) => ({
-            ...c,
-            id: c.id || crypto.randomUUID(),
-            created_at: c.created_at || now,
-          }))
-        : SEED_CATEGORIES.map((c) => ({
-            ...c,
-            id: crypto.randomUUID(),
-            created_at: now,
-          }))
-
+    const docs: Category[] = SEED_CATEGORIES.map((c) => ({
+      ...c,
+      id: crypto.randomUUID(),
+      created_at: now,
+    }))
     if (docs.length > 0) {
       await db
         .collection('categories')
         .insertMany(docs, { ordered: false })
-        .catch(() => undefined)
-    }
-  }
-
-  // 6. Import readable public Projects & Project Media from Supabase if empty
-  const projectsCount = await db.collection('projects').countDocuments()
-  if (projectsCount === 0) {
-    const legacyProjects = await fetchLegacySupabaseRows<Project>('projects')
-    if (legacyProjects && legacyProjects.length > 0) {
-      await db
-        .collection('projects')
-        .insertMany(legacyProjects, { ordered: false })
-        .catch(() => undefined)
-    }
-  }
-
-  const mediaCount = await db.collection('project_media').countDocuments()
-  if (mediaCount === 0) {
-    const legacyMedia =
-      await fetchLegacySupabaseRows<ProjectMedia>('project_media')
-    if (legacyMedia && legacyMedia.length > 0) {
-      await db
-        .collection('project_media')
-        .insertMany(legacyMedia, { ordered: false })
-        .catch(() => undefined)
-    }
-  }
-
-  const heroCount = await db.collection('hero_videos').countDocuments()
-  if (heroCount === 0) {
-    const legacyHero = await fetchLegacySupabaseRows<HeroVideo>('hero_videos')
-    if (legacyHero && legacyHero.length > 0) {
-      await db
-        .collection('hero_videos')
-        .insertMany(legacyHero, { ordered: false })
         .catch(() => undefined)
     }
   }

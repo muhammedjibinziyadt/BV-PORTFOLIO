@@ -13,7 +13,6 @@ interface ResponsiveImageProps {
   targetWidth?: number
   quality?: number
   priority?: boolean
-  useSupabaseTransform?: boolean
   className?: string
 }
 
@@ -26,17 +25,14 @@ export function ResponsiveImage({
   targetWidth = 1200,
   quality = 84,
   priority = false,
-  useSupabaseTransform = false,
   className,
 }: ResponsiveImageProps) {
   const optimizedSrc = getOptimizedImageUrl(src, {
     width: targetWidth,
     quality,
-    useSupabaseTransform,
   })
   const srcSet = getResponsiveImageSrcSet(src, [480, 800, 1200, 1600], {
     quality,
-    useSupabaseTransform,
   })
 
   return (

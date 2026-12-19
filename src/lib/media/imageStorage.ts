@@ -43,7 +43,6 @@ export interface ImageDeliveryOptions {
   quality?: number
   resize?: 'cover' | 'contain' | 'fill'
   format?: 'origin' | 'webp' | 'avif'
-  useSupabaseTransform?: boolean
 }
 
 export function validateImageFile(file: File): void {

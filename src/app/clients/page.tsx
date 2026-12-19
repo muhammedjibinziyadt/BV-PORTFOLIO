@@ -84,7 +84,7 @@ export default async function ClientsShowcasePage() {
           </div>
         </div>
 
-        {/* Dynamic Client Gallery Grid (All active client records from Supabase) */}
+        {/* Dynamic Client Gallery Grid (All active client records from MongoDB) */}
         {clients.length > 0 ? (
           <section className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {clients.map((client, idx) => {

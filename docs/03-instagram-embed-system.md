@@ -5,7 +5,7 @@
 
 ## 1. Objectives & Constraints
 
-- **Goal:** Allow administrators to embed external Instagram Reels, video posts, and IGTV/video URLs directly inside a project's **Creative Showcase** section without hosting heavy Instagram video files in Supabase Storage.
+- **Goal:** Allow administrators to embed external Instagram Reels, video posts, and IGTV/video URLs directly inside a project's **Creative Showcase** section without hosting heavy Instagram video files in MongoDB GridFS.
 - **Reliability:** Do not depend on fragile HTML scraping or short-lived `cdninstagram.com` video URLs that expire or trigger anti-bot blocks.
 - **Security:** Never inject raw untrusted HTML (`dangerouslySetInnerHTML`); enforce strict domain and shortcode validation.
 - **Performance:** Prevent multiple embedded iframes from blocking initial page paint or hurting mobile scrolling.
