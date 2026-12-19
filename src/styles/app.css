@@ -89,6 +89,21 @@
   animation: gentle-float 7.2s ease-in-out 1.4s infinite;
 }
 
+@keyframes hero-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.hero-deck-enter {
+  animation: hero-card-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Kinetic Marquee Ticker (Reference Video 2) */
 @keyframes marquee-scroll {
   0% {
@@ -120,7 +135,8 @@
   }
   .animate-float-slow,
   .animate-float-delayed,
-  .animate-marquee {
+  .animate-marquee,
+  .hero-deck-enter {
     animation: none !important;
   }
 }

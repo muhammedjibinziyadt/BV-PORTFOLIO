@@ -329,6 +329,12 @@ export async function ensureMongoIndexesAndSeed(db: Db): Promise<void> {
     db
       .collection('upload_chunks')
       .createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+    db
+      .collection('hero-videos.files')
+      .createIndex({ filename: 1, uploadDate: -1 }),
+    db
+      .collection('portfolio-images.files')
+      .createIndex({ filename: 1, uploadDate: -1 }),
   ])
 
   const now = new Date().toISOString()

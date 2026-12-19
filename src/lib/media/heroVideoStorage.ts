@@ -138,7 +138,7 @@ export async function extractVideoPosterBlob(file: File): Promise<Blob | null> {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return null
   const objectUrl = URL.createObjectURL(file)
   const video = document.createElement('video')
-  video.preload = 'metadata'
+  video.preload = 'auto'
   video.muted = true
   video.playsInline = true
   video.src = objectUrl
@@ -147,7 +147,7 @@ export async function extractVideoPosterBlob(file: File): Promise<Blob | null> {
     await new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(
         () => reject(new Error('Video frame extraction timed out')),
-        6000,
+        8000,
       )
       video.onloadeddata = () => {
         window.clearTimeout(timer)
@@ -159,15 +159,6 @@ export async function extractVideoPosterBlob(file: File): Promise<Blob | null> {
       }
     })
 
-    const targetTime =
-      Number.isFinite(video.duration) && video.duration > 0.6 ? 0.4 : 0
-    if (targetTime > 0) {
-      await new Promise<void>((resolve) => {
-        video.onseeked = () => resolve()
-        video.currentTime = targetTime
-      })
-    }
-
     const width = video.videoWidth || 720
     const height = video.videoHeight || 1280
     const maxW = 720
@@ -177,10 +168,50 @@ export async function extractVideoPosterBlob(file: File): Promise<Blob | null> {
     canvas.height = Math.round(height * scale)
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0
+    const candidates =
+      dur > 0
+        ? Array.from(
+            new Set(
+              [1.2, 2.5, 0.6, Math.min(dur * 0.2, 4), 0.1, 0]
+                .map((t) => Math.max(0, Math.min(t, Math.max(0, dur - 0.1)))),
+            ),
+          )
+        : [0]
+
+    for (const targetTime of candidates) {
+      if (Math.abs(video.currentTime - targetTime) > 0.05) {
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, 1500)
+          video.onseeked = () => {
+            window.clearTimeout(timer)
+            resolve()
+          }
+          video.currentTime = targetTime
+        })
+      }
+      await new Promise<void>((r) =>
+        typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame(() => r())
+          : setTimeout(r, 60),
+      )
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      try {
+        const sample = ctx.getImageData(0, 0, Math.min(64, canvas.width), Math.min(64, canvas.height)).data
+        let sum = 0
+        for (let i = 0; i < sample.length; i += 4) {
+          sum += sample[i] + sample[i + 1] + sample[i + 2]
+        }
+        const avgLuma = sum / ((sample.length / 4) * 3)
+        if (avgLuma >= 12) break
+      } catch {
+        break
+      }
+    }
 
     return await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.84),
+      canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.86),
     )
   } catch {
     return null
