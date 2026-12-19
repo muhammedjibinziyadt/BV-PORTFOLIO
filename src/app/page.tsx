@@ -6,7 +6,6 @@ import { SiteHeader } from '@/components/layout/SiteHeader'
 import { HangingFlipCards } from '@/components/portfolio/HangingFlipCards'
 import { HeroVideoShowcase } from '@/components/portfolio/HeroVideoShowcase'
 import { ReelsGallery } from '@/components/portfolio/ReelsGallery'
-import { SpotlightMosaic } from '@/components/portfolio/SpotlightMosaic'
 import {
   buildNextMetadata,
   buildOrganizationJsonLd,
@@ -50,6 +49,7 @@ export default async function HomePage() {
     clients,
     featuredProjects,
     projects,
+    globalMedia,
     showcaseVideos,
     heroVideos,
   } = await fetchShowcaseHomeData()
@@ -154,19 +154,14 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* 3. HANGING 3D FLIP CLIENT PORTFOLIO SHOWCASE (ALL ACTIVE CLIENTS) */}
-        <HangingFlipCards clients={clients} projects={projects} />
+        {/* 3. EXPLORE THE CRAFT — HANGING CLIENT RAIL + UNIFIED GLOBAL WORK SHOWCASE */}
+        <HangingFlipCards
+          clients={clients}
+          projects={projects}
+          globalMedia={globalMedia}
+        />
 
-        {/* 4. SPOTLIGHT MOSAIC */}
-        {projects.length > 0 && (
-          <section className="cv-auto py-12 sm:py-20">
-            <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
-              <SpotlightMosaic projects={projects} />
-            </div>
-          </section>
-        )}
-
-        {/* 5. FEATURED VIDEO & REEL SHOWCASE */}
+        {/* 4. FEATURED VIDEO & REEL SHOWCASE */}
         {showcaseVideos.length > 0 && (
           <section className="cv-auto border-t border-black/[0.06] py-16 sm:py-24">
             <div className="mx-auto max-w-[1320px] px-5 sm:px-8">

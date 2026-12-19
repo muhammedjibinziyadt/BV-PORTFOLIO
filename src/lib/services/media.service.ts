@@ -103,6 +103,80 @@ export async function listVideoMediaLibrary(): Promise<
   return all.filter((m) => m.media_type === 'video')
 }
 
+export async function listPublishedGlobalShowcaseMedia(
+  limit = 120,
+): Promise<ProjectMediaWithProject[]> {
+  try {
+    const db = await getMongoDb()
+    const [mediaRows, projectRows, categoryRows, clientRows] = await Promise.all([
+      db
+        .collection<ProjectMedia>('project_media')
+        .find(
+          {
+            status: 'published',
+            $or: [
+              { show_in_portfolio: true },
+              { show_in_client_showcase: true },
+            ],
+          },
+          { projection: { _id: 0 } },
+        )
+        .sort({ featured: -1, display_order: 1, created_at: -1 })
+        .limit(Math.min(Math.max(1, limit), 300))
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find(
+          { status: 'published' },
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              title: 1,
+              slug: 1,
+              status: 1,
+              client_id: 1,
+            },
+          },
+        )
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
+      db
+        .collection<Client>('clients')
+        .find(
+          {},
+          { projection: { _id: 0, id: 1, name: 1, slug: 1, logo_url: 1 } },
+        )
+        .toArray(),
+    ])
+
+    const projectMap = new Map(projectRows.map((p) => [p.id, p]))
+    const categoryMap = new Map(categoryRows.map((c) => [c.id, c]))
+    const clientMap = new Map(clientRows.map((c) => [c.id, c]))
+
+    return mediaRows
+      .filter((m) => projectMap.has(m.project_id) || Boolean(m.client_id))
+      .map((media) => {
+        const p = projectMap.get(media.project_id) ?? null
+        const resolvedClientId = media.client_id ?? p?.client_id ?? null
+        return {
+          ...media,
+          client_id: resolvedClientId,
+          project: p
+            ? { id: p.id, title: p.title, slug: p.slug, status: p.status }
+            : null,
+          category: media.category_id ? categoryMap.get(media.category_id) ?? null : null,
+          client: resolvedClientId ? clientMap.get(resolvedClientId) ?? null : null,
+        }
+      })
+  } catch {
+    return []
+  }
+}
+
 export async function listPublishedShowcaseVideos(
   limit = 15,
 ): Promise<ProjectMediaWithProject[]> {

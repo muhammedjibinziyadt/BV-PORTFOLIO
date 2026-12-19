@@ -23,6 +23,7 @@ import {
   listFeaturedClientVideos,
   listFeaturedProjects,
   listPublicClientsWithStats,
+  listPublishedGlobalShowcaseMedia,
   listPublishedProjects,
   listPublishedShowcaseVideos,
   queryPublishedProjectsPaginated,
@@ -40,6 +41,7 @@ export interface ShowcaseHomeData {
   clients: ClientWithStats[]
   featuredProjects: ProjectWithRelations[]
   projects: ProjectWithRelations[]
+  globalMedia: ProjectMediaWithProject[]
   showcaseVideos: ProjectMediaWithProject[]
   heroVideos: HeroVideo[]
 }
@@ -234,6 +236,7 @@ const getCachedShowcaseHomeData = unstable_cache(
       clients,
       featuredProjects,
       projects,
+      globalMedia,
       showcaseVideos,
       heroVideos,
     ] = await Promise.all([
@@ -246,6 +249,7 @@ const getCachedShowcaseHomeData = unstable_cache(
         limit: 100,
         offset: 0,
       }),
+      listPublishedGlobalShowcaseMedia(120),
       listPublishedShowcaseVideos(15),
       listActiveHeroVideosPublic(maxHeroActive),
     ])
@@ -257,11 +261,12 @@ const getCachedShowcaseHomeData = unstable_cache(
       clients,
       featuredProjects,
       projects,
+      globalMedia,
       showcaseVideos,
       heroVideos,
     }
   },
-  ['public-home-showcase-v2'],
+  ['public-home-showcase-v3'],
   { revalidate: 3600, tags: [PUBLIC_CACHE_TAG] },
 )
 
@@ -275,6 +280,7 @@ const _fetchShowcaseHomeData = cache(
         clients: [],
         featuredProjects: [],
         projects: [],
+        globalMedia: [],
         showcaseVideos: [],
         heroVideos: [],
       }
@@ -290,6 +296,7 @@ const _fetchShowcaseHomeData = cache(
         clients: [],
         featuredProjects: [],
         projects: [],
+        globalMedia: [],
         showcaseVideos: [],
         heroVideos: [],
       }

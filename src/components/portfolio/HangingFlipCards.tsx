@@ -10,13 +10,16 @@ import {
   RotateCw,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { GlobalWorkGallery } from './GlobalWorkGallery'
 import { ResponsiveImage } from './ResponsiveImage'
+import type { ProjectMediaWithProject } from '@/lib/services/media.service'
 import type { ClientWithStats, ProjectWithRelations } from '@/types/database'
 import { cn } from '@/utils/cn'
 
 interface HangingFlipCardsProps {
   clients?: ClientWithStats[]
   projects?: ProjectWithRelations[]
+  globalMedia?: ProjectMediaWithProject[]
 }
 
 interface ShowcaseCardItem {
@@ -281,6 +284,7 @@ function buildMediaBadgeText(item: ShowcaseCardItem): string | null {
 export function HangingFlipCards({
   clients = [],
   projects = [],
+  globalMedia = [],
 }: HangingFlipCardsProps) {
   const sectionRef = useRef<HTMLElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
@@ -1078,6 +1082,9 @@ export function HangingFlipCards({
           </div>
         </div>
       </div>
+
+      {/* Unified Global Client Work Showcase (All Clients Collectively) */}
+      <GlobalWorkGallery items={globalMedia} />
     </section>
   )
 }

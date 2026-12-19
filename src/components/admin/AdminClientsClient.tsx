@@ -962,8 +962,8 @@ export function AdminClientsClient({
                       className="rounded-lg border border-white/10 bg-[#0c0e12] px-3 py-2 text-xs text-white"
                     >
                       <option value="poster">Posters</option>
-                      <option value="gallery">Social Media Designs</option>
-                      <option value="branding">Other Creative Works (Branding / Misc)</option>
+                      <option value="gallery">Images / Social Media Designs</option>
+                      <option value="branding">Other Works (Branding / Misc)</option>
                       <option value="thumbnail">Thumbnail / Cover</option>
                     </select>
                     <select
@@ -1581,8 +1581,8 @@ export function AdminClientsClient({
                                   className="rounded-lg border border-white/10 bg-[#12151c] px-3 py-1.5 text-xs text-white"
                                 >
                                   <option value="poster">Posters</option>
-                                  <option value="gallery">Social Media Designs</option>
-                                  <option value="branding">Other Creative Works (Branding / Misc)</option>
+                                  <option value="gallery">Images / Social Media Designs</option>
+                                  <option value="branding">Other Works (Branding / Misc)</option>
                                   <option value="thumbnail">Thumbnail / Cover</option>
                                 </select>
                               )}
