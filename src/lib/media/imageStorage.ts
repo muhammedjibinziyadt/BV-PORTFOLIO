@@ -1,5 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/database'
 import { ServiceError } from '@/lib/services/errors'
 
 export const PORTFOLIO_IMAGES_BUCKET = 'portfolio-images'
@@ -28,6 +26,8 @@ const BLOCKED_EXTENSIONS = new Set([
   'sh',
 ])
 
+const CHUNK_SIZE_BYTES = 2 * 1024 * 1024 // 2 MB chunks (safe under Vercel 4.5 MB limit)
+
 export type AllowedImageMimeType = (typeof ALLOWED_IMAGE_MIME_TYPES)[number]
 
 export interface UploadedImageResult {
@@ -50,7 +50,7 @@ export function validateImageFile(file: File): void {
   if (file.type.startsWith('video/')) {
     throw new ServiceError(
       'VALIDATION_ERROR',
-      'Video uploads to Storage are disabled. Add external video URLs (Instagram, YouTube, or Vimeo) instead.',
+      'Image uploader only accepts JPEG, PNG, WebP, AVIF, or GIF files. Use Hero Video Manager for MP4 videos or Videos for Instagram/YouTube links.',
     )
   }
 
@@ -103,110 +103,225 @@ export function buildProjectImagePath(
   return `projects/${projectId}/${uniquePrefix}-${sanitizeImageFileName(fileName)}`
 }
 
-export async function uploadProjectImageToStorage(
-  supabase: SupabaseClient<Database>,
-  projectId: string,
-  file: File,
-): Promise<UploadedImageResult> {
-  validateImageFile(file)
-
-  const storagePath = buildProjectImagePath(projectId, file.name)
-  const { error: uploadError } = await supabase.storage
-    .from(PORTFOLIO_IMAGES_BUCKET)
-    .upload(storagePath, file, {
-      contentType: file.type,
-      cacheControl: '31536000',
-      upsert: false,
-    })
-
-  if (uploadError) {
-    throw new ServiceError(
-      'STORAGE_ERROR',
-      `Failed to upload image to storage: ${uploadError.message}`,
-      uploadError,
-    )
+async function sendFormDataXhr(
+  url: string,
+  formData: FormData,
+  onUploadFraction?: (fraction: number) => void,
+): Promise<{
+  ok: boolean
+  complete?: boolean
+  data?: {
+    storagePath: string
+    publicUrl: string
+    mimeType: string
+    fileSize: number
+    fileHash?: string
+  }
+  error?: string
+}> {
+  if (typeof XMLHttpRequest === 'undefined') {
+    const res = await fetch(url, { method: 'POST', body: formData })
+    const json = await res.json()
+    if (!res.ok || !json.ok) {
+      throw new ServiceError('STORAGE_ERROR', json.error || `Upload failed (${res.status})`)
+    }
+    onUploadFraction?.(1)
+    return json
   }
 
-  const { data } = supabase.storage
-    .from(PORTFOLIO_IMAGES_BUCKET)
-    .getPublicUrl(storagePath)
+  return await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url, true)
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onUploadFraction?.(Math.min(1, ev.loaded / ev.total))
+      }
+    }
+    xhr.onload = () => {
+      let parsed: Record<string, unknown> = {}
+      try {
+        parsed = JSON.parse(xhr.responseText || '{}') as Record<string, unknown>
+      } catch {
+        // fallback below
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && parsed.ok) {
+        resolve(
+          parsed as {
+            ok: boolean
+            complete?: boolean
+            data?: {
+              storagePath: string
+              publicUrl: string
+              mimeType: string
+              fileSize: number
+              fileHash?: string
+            }
+          },
+        )
+      } else {
+        reject(
+          new ServiceError(
+            'STORAGE_ERROR',
+            typeof parsed.error === 'string'
+              ? parsed.error
+              : `Upload failed with status ${xhr.status}`,
+          ),
+        )
+      }
+    }
+    xhr.onerror = () => {
+      reject(new ServiceError('STORAGE_ERROR', 'Network error uploading file to MongoDB GridFS.'))
+    }
+    xhr.send(formData)
+  })
+}
+
+export async function uploadBlobToGridFS(params: {
+  bucket: string
+  storagePath: string
+  file: Blob
+  fileName: string
+  mimeType: string
+  fileHash?: string
+  onProgress?: (percent: number, stage: string) => void
+  stageLabel?: string
+}): Promise<{
+  storagePath: string
+  publicUrl: string
+  mimeType: string
+  fileSize: number
+  fileHash: string
+}> {
+  const totalSize = params.file.size
+  const label = params.stageLabel ?? 'Uploading to MongoDB GridFS'
+
+  if (totalSize <= 2.5 * 1024 * 1024) {
+    const fd = new FormData()
+    fd.append('bucket', params.bucket)
+    fd.append('storagePath', params.storagePath)
+    fd.append('fileName', params.fileName)
+    fd.append('mimeType', params.mimeType)
+    if (params.fileHash) fd.append('fileHash', params.fileHash)
+    fd.append('file', params.file, params.fileName)
+
+    const result = await sendFormDataXhr('/api/admin/upload', fd, (frac) => {
+      const pct = Math.min(85, 10 + Math.round(frac * 75))
+      params.onProgress?.(pct, label)
+    })
+
+    if (!result.data) {
+      throw new ServiceError('STORAGE_ERROR', 'Upload succeeded without file metadata.')
+    }
+    return {
+      storagePath: result.data.storagePath,
+      publicUrl: result.data.publicUrl,
+      mimeType: result.data.mimeType,
+      fileSize: result.data.fileSize,
+      fileHash: result.data.fileHash ?? params.fileHash ?? '',
+    }
+  }
+
+  const uploadId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const totalChunks = Math.ceil(totalSize / CHUNK_SIZE_BYTES)
+  let finalData:
+    | {
+        storagePath: string
+        publicUrl: string
+        mimeType: string
+        fileSize: number
+        fileHash?: string
+      }
+    | undefined
+
+  for (let index = 0; index < totalChunks; index += 1) {
+    const start = index * CHUNK_SIZE_BYTES
+    const end = Math.min(totalSize, start + CHUNK_SIZE_BYTES)
+    const slice = params.file.slice(start, end, params.mimeType)
+
+    const fd = new FormData()
+    fd.append('bucket', params.bucket)
+    fd.append('storagePath', params.storagePath)
+    fd.append('fileName', params.fileName)
+    fd.append('mimeType', params.mimeType)
+    fd.append('uploadId', uploadId)
+    fd.append('chunkIndex', String(index))
+    fd.append('totalChunks', String(totalChunks))
+    fd.append('totalSize', String(totalSize))
+    if (params.fileHash) fd.append('fileHash', params.fileHash)
+    fd.append('chunk', slice, params.fileName)
+
+    const res = await sendFormDataXhr('/api/admin/upload', fd, (frac) => {
+      const overall = (index + frac) / totalChunks
+      const pct = Math.min(85, 10 + Math.round(overall * 75))
+      params.onProgress?.(pct, `${label} (${index + 1}/${totalChunks})`)
+    })
+    if (res.data) {
+      finalData = res.data
+    }
+  }
+
+  if (!finalData) {
+    throw new ServiceError('STORAGE_ERROR', 'Chunked upload did not finalize properly.')
+  }
 
   return {
-    storagePath,
-    publicUrl: data.publicUrl,
-    mimeType: file.type,
-    fileSize: file.size,
+    storagePath: finalData.storagePath,
+    publicUrl: finalData.publicUrl,
+    mimeType: finalData.mimeType,
+    fileSize: finalData.fileSize,
+    fileHash: finalData.fileHash ?? params.fileHash ?? '',
   }
 }
 
-export async function deleteProjectImageFromStorage(
-  supabase: SupabaseClient<Database>,
+export async function uploadProjectImageToStorage(
+  projectId: string,
+  file: File,
+  onProgress?: (percent: number, stage: string) => void,
+): Promise<UploadedImageResult> {
+  validateImageFile(file)
+  const storagePath = buildProjectImagePath(projectId, file.name)
+  const uploaded = await uploadBlobToGridFS({
+    bucket: PORTFOLIO_IMAGES_BUCKET,
+    storagePath,
+    file,
+    fileName: file.name,
+    mimeType: file.type,
+    onProgress,
+    stageLabel: 'Uploading image to MongoDB GridFS',
+  })
+
+  return {
+    storagePath: uploaded.storagePath,
+    publicUrl: uploaded.publicUrl,
+    mimeType: uploaded.mimeType,
+    fileSize: uploaded.fileSize,
+  }
+}
+
+export async function deleteProjectImageFromApi(
   storagePath: string,
 ): Promise<void> {
   if (!storagePath.trim()) return
-
-  const { error } = await supabase.storage
-    .from(PORTFOLIO_IMAGES_BUCKET)
-    .remove([storagePath])
-
-  if (error) {
-    throw new ServiceError(
-      'STORAGE_ERROR',
-      `Failed to delete image from storage: ${error.message}`,
-      error,
-    )
-  }
+  await fetch(
+    `/api/admin/upload?bucket=${encodeURIComponent(PORTFOLIO_IMAGES_BUCKET)}&path=${encodeURIComponent(storagePath)}`,
+    { method: 'DELETE' },
+  ).catch(() => undefined)
 }
 
 /**
- * Generates an optimized delivery URL for Supabase Storage images when transforms are enabled,
- * safely falling back to the original public URL for non-Supabase or SVG assets.
+ * Preserved delivery helper for ResponsiveImage; returns public/GridFS URLs unchanged.
  */
 export function getOptimizedImageUrl(
   publicUrl: string,
-  options: ImageDeliveryOptions = {},
+  _options: ImageDeliveryOptions = {},
 ): string {
-  if (!publicUrl || !options.useSupabaseTransform) {
-    return publicUrl
-  }
-
-  const isSvg = publicUrl.toLowerCase().includes('.svg')
-  if (isSvg) return publicUrl
-
-  const marker = '/storage/v1/object/public/'
-  if (!publicUrl.includes(marker)) {
-    return publicUrl
-  }
-
-  const transformedBase = publicUrl.replace(
-    marker,
-    '/storage/v1/render/image/public/',
-  )
-  const params = new URLSearchParams()
-  if (options.width) params.set('width', String(options.width))
-  if (options.height) params.set('height', String(options.height))
-  if (options.quality) params.set('quality', String(options.quality))
-  if (options.resize) params.set('resize', options.resize)
-
-  const qs = params.toString()
-  return qs ? `${transformedBase}?${qs}` : publicUrl
+  return publicUrl
 }
 
 export function getResponsiveImageSrcSet(
-  publicUrl: string,
-  widths: number[] = [480, 800, 1200, 1600],
-  options: Omit<ImageDeliveryOptions, 'width'> = {},
+  _publicUrl: string,
+  _widths: number[] = [480, 800, 1200, 1600],
+  _options: Omit<ImageDeliveryOptions, 'width'> = {},
 ): string | undefined {
-  if (!options.useSupabaseTransform) return undefined
-  if (!publicUrl || !publicUrl.includes('/storage/v1/object/public/')) {
-    return undefined
-  }
-  if (publicUrl.toLowerCase().includes('.svg')) return undefined
-
-  return widths
-    .map(
-      (w) =>
-        `${getOptimizedImageUrl(publicUrl, { ...options, width: w })} ${w}w`,
-    )
-    .join(', ')
+  return undefined
 }

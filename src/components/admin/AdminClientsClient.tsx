@@ -29,6 +29,7 @@ import {
 import { AdminShell } from '@/components/admin/AdminShell'
 import { VideoEmbedPlayer } from '@/components/portfolio/VideoEmbedPlayer'
 import { uploadProjectImageToStorage } from '@/lib/media/imageStorage'
+import { uploadAndAttachProjectImage } from '@/lib/media/clientMediaActions'
 import {
   getVideoProviderLabel,
   parseVideoEmbedUrl,
@@ -43,11 +44,7 @@ import {
   adminUpdateMediaFn,
   type AdminClientsState,
 } from '@/lib/server/admin.functions'
-import {
-  uploadAndAttachProjectImage,
-  type ProjectMediaWithProject,
-} from '@/lib/services/media.service'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+import type { ProjectMediaWithProject } from '@/lib/services/media.service'
 import type {
   ClientStatus,
   MediaPublishStatus,
@@ -304,14 +301,12 @@ export function AdminClientsClient({
     if (!file || !selectedClient) return
     setUploadingLogo(true)
     try {
-      const supabase = createSupabaseBrowserClient()
       const project = await unwrapAction(
         adminEnsureClientProjectFn({
           data: { clientId: selectedClient.id },
         }),
       )
       const uploaded = await uploadProjectImageToStorage(
-        supabase,
         project.id,
         file,
       )
@@ -345,13 +340,12 @@ export function AdminClientsClient({
           },
         }),
       )
-      const supabase = createSupabaseBrowserClient()
       for (let i = 0; i < files.length; i += 1) {
         const file = files[i]
         const fallbackTitle =
           posterTitle.trim() ||
           file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')
-        await uploadAndAttachProjectImage(supabase, {
+        await uploadAndAttachProjectImage({
           projectId: containerProject.id,
           clientId: selectedClient.id,
           file,
@@ -415,14 +409,12 @@ export function AdminClientsClient({
     if (!file || !selectedClient) return
     setUploadingVideoThumb(true)
     try {
-      const supabase = createSupabaseBrowserClient()
       const project = await unwrapAction(
         adminEnsureClientProjectFn({
           data: { clientId: selectedClient.id },
         }),
       )
       const uploaded = await uploadProjectImageToStorage(
-        supabase,
         project.id,
         file,
       )
@@ -690,35 +682,21 @@ export function AdminClientsClient({
         </div>
       </div>
 
-      {(migrationPending || schemaError) && (
+      {schemaError && (
         <div
           role="alert"
           className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-5 text-xs text-amber-100"
         >
           <p className="font-semibold text-amber-300">
-            {migrationPending
-              ? 'Supabase Migration Required (0008_clients_and_featured_metrics.sql)'
-              : 'Database Error Loading Client Works'}
+            Database Error Loading Client Works
           </p>
           <p className="mt-1.5 text-amber-100/90">
-            {migrationPending ? (
-              <>
-                The Client Showcase schema (<code>public.clients</code>,{' '}
-                <code>client_id</code> foreign keys, and verified metric columns) has
-                not been executed on the connected Supabase database yet. Run{' '}
-                <code>supabase/migrations/0008_clients_and_featured_metrics.sql</code>{' '}
-                (or the updated <code>supabase/full_setup.sql</code>) in your Supabase
-                SQL Editor, then click Re-check Database.
-              </>
-            ) : (
-              'Could not load Client Works data cleanly from Supabase.'
-            )}
+            Could not load Client Works data cleanly from MongoDB. Check your{' '}
+            <code>MONGODB_URI</code> configuration and click Re-check Database.
           </p>
-          {schemaError && (
-            <p className="mt-2 rounded-lg bg-black/40 px-3 py-2 font-mono text-[11px] text-amber-200">
-              {schemaError}
-            </p>
-          )}
+          <p className="mt-2 rounded-lg bg-black/40 px-3 py-2 font-mono text-[11px] text-amber-200">
+            {schemaError}
+          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
@@ -785,7 +763,7 @@ export function AdminClientsClient({
             })}
             {clients.length === 0 && (
               <p className="p-4 text-xs text-neutral-400">
-                No client records found. Run migration 0008 in Supabase SQL Editor.
+                No client records found in MongoDB yet.
               </p>
             )}
           </div>
@@ -1047,7 +1025,7 @@ export function AdminClientsClient({
                       Upload Posters, Branding or Social Creatives (JPEG, PNG, WebP, AVIF)
                     </span>
                     <span className="mt-1 text-[11px] text-neutral-400">
-                      Uploads securely to Supabase Storage and links directly to{' '}
+                      Uploads securely to MongoDB GridFS and links directly to{' '}
                       {selectedClient.name}
                     </span>
                     <input

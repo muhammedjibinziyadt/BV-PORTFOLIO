@@ -65,10 +65,9 @@ export function AdminLoginClient({
 
         {!configured && (
           <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
-            Configure{' '}
-            <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
-            <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
-            in <code className="font-mono">.env.local</code> before signing in.
+            Configure <code className="font-mono">MONGODB_URI</code> in{' '}
+            <code className="font-mono">.env.local</code> or Vercel environment
+            variables before signing in.
           </div>
         )}
 

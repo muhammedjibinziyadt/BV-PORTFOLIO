@@ -1,9 +1,8 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto'
 import type {
   Category,
   Client,
   ClientWithStats,
-  Database,
   Project,
   ProjectMedia,
   ProjectWithRelations,
@@ -18,8 +17,9 @@ import {
 import { uuidSchema } from '@/lib/schemas/url'
 import { sanitizeTextMetadata } from '@/lib/media/videoEmbed'
 import { slugify } from '@/utils/slug'
+import { getMongoDb } from '@/lib/mongodb'
 import { requireAdmin } from './auth.service'
-import { mapSupabaseError, ServiceError } from './errors'
+import { mapMongoError, ServiceError } from './errors'
 import type { ProjectMediaWithProject } from './media.service'
 
 export interface PublicClientPortfolioResult {
@@ -30,193 +30,190 @@ export interface PublicClientPortfolioResult {
   categories: Category[]
 }
 
-export async function listPublicClientsWithStats(
-  supabase: SupabaseClient<Database>,
-): Promise<ClientWithStats[]> {
-  const [clientsRes, projectsRes, mediaRes] = await Promise.all([
-    supabase
-      .from('clients')
-      .select('*')
-      .eq('status', 'active')
-      .order('display_order', { ascending: true })
-      .order('name', { ascending: true }),
-    supabase
-      .from('projects')
-      .select('id, client_id, client_name, thumbnail_url, category_id, categories(*)')
-      .eq('status', 'published')
-      .eq('show_in_client_showcase', true),
-    supabase
-      .from('project_media')
-      .select(
-        'id, project_id, client_id, media_type, media_url, thumbnail_url, show_in_client_showcase, show_in_featured_works, category_id, categories(name), projects!inner(id, client_id, status)',
-      )
-      .eq('status', 'published')
-      .eq('show_in_client_showcase', true)
-      .eq('projects.status', 'published'),
-  ])
-
-  if (clientsRes.error) {
-    throw mapSupabaseError(clientsRes.error, 'Failed to load clients')
-  }
-
-  const clients = clientsRes.data ?? []
-  type ProjectRow = {
-    id: string
-    client_id: string | null
-    client_name: string | null
-    thumbnail_url: string | null
-    categories: Category | null
-  }
-  type MediaRow = {
-    id: string
-    project_id: string
-    client_id: string | null
-    media_type: string
-    media_url: string
-    thumbnail_url: string | null
-    show_in_featured_works: boolean
-    categories: { name: string } | null
-    projects: { id: string; client_id: string | null; status: string } | null
-  }
-
-  const projectRows =
-    (projectsRes.data as unknown as ProjectRow[] | null) ?? []
-  const mediaRows = (mediaRes.data as unknown as MediaRow[] | null) ?? []
-
-  return clients.map((client) => {
-    const lowerName = client.name.trim().toLowerCase()
-    const clientProjects = projectRows.filter(
-      (p) =>
-        p.client_id === client.id ||
-        (!p.client_id && p.client_name?.trim().toLowerCase() === lowerName),
-    )
-    const clientProjectIds = new Set(clientProjects.map((p) => p.id))
-    const clientMedia = mediaRows.filter(
-      (m) =>
-        m.client_id === client.id ||
-        m.projects?.client_id === client.id ||
-        clientProjectIds.has(m.project_id),
-    )
-
-    const categorySet = new Set<string>(client.work_categories ?? [])
-    for (const p of clientProjects) {
-      if (p.categories?.name) categorySet.add(p.categories.name)
-    }
-    for (const m of clientMedia) {
-      if (m.categories?.name) categorySet.add(m.categories.name)
-    }
-
-    const firstImage = clientMedia.find((m) => m.media_type === 'image')
-    const firstVideoThumb = clientMedia.find((m) => Boolean(m.thumbnail_url))
-    const coverImageUrl =
-      clientProjects.find((p) => p.thumbnail_url)?.thumbnail_url ??
-      firstImage?.media_url ??
-      firstVideoThumb?.thumbnail_url ??
-      client.logo_url ??
-      null
-
-    return {
-      ...client,
-      published_projects_count: clientProjects.length,
-      published_media_count: clientMedia.length,
-      featured_videos_count: clientMedia.filter(
-        (m) => m.media_type === 'video' && m.show_in_featured_works,
-      ).length,
-      resolved_categories: Array.from(categorySet),
-      cover_image_url: coverImageUrl,
-    }
-  })
+export function isClientSchemaMissingError(_err: unknown): boolean {
+  return false
 }
 
-export function isClientSchemaMissingError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false
-  const e = err as {
-    code?: unknown
-    message?: unknown
-    details?: { code?: unknown; message?: unknown } | unknown
-  }
-  const code = typeof e.code === 'string' ? e.code : ''
-  const nestedCode =
-    e.details && typeof e.details === 'object' && 'code' in e.details
-      ? String((e.details as { code?: unknown }).code ?? '')
-      : ''
-  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : ''
-  const nestedMsg =
-    e.details && typeof e.details === 'object' && 'message' in e.details
-      ? String((e.details as { message?: unknown }).message ?? '').toLowerCase()
-      : ''
+export async function listPublicClientsWithStats(): Promise<ClientWithStats[]> {
+  try {
+    const db = await getMongoDb()
+    const [clients, projectRows, mediaRows, categoryRows] = await Promise.all([
+      db
+        .collection<Client>('clients')
+        .find({ status: 'active' }, { projection: { _id: 0 } })
+        .sort({ display_order: 1, name: 1 })
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find(
+          { status: 'published', show_in_client_showcase: true },
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              client_id: 1,
+              client_name: 1,
+              thumbnail_url: 1,
+              category_id: 1,
+            },
+          },
+        )
+        .toArray(),
+      db
+        .collection<ProjectMedia>('project_media')
+        .find(
+          { status: 'published', show_in_client_showcase: true },
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              project_id: 1,
+              client_id: 1,
+              media_type: 1,
+              media_url: 1,
+              thumbnail_url: 1,
+              show_in_featured_works: 1,
+              category_id: 1,
+            },
+          },
+        )
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
+    ])
 
-  for (const c of [code, nestedCode]) {
-    if (c === 'PGRST205' || c === 'PGRST200' || c === '42P01' || c === '42703') {
-      return true
-    }
+    const publishedProjectIds = new Set(projectRows.map((p) => p.id))
+    const projectClientMap = new Map(projectRows.map((p) => [p.id, p.client_id]))
+    const catMap = new Map(categoryRows.map((c) => [c.id, c]))
+
+    return clients.map((client) => {
+      const lowerName = client.name.trim().toLowerCase()
+      const clientProjects = projectRows.filter(
+        (p) =>
+          p.client_id === client.id ||
+          (!p.client_id && p.client_name?.trim().toLowerCase() === lowerName),
+      )
+      const clientProjectIds = new Set(clientProjects.map((p) => p.id))
+      const clientMedia = mediaRows.filter(
+        (m) =>
+          publishedProjectIds.has(m.project_id) &&
+          (m.client_id === client.id ||
+            projectClientMap.get(m.project_id) === client.id ||
+            clientProjectIds.has(m.project_id)),
+      )
+
+      const categorySet = new Set<string>(client.work_categories ?? [])
+      for (const p of clientProjects) {
+        const cat = p.category_id ? catMap.get(p.category_id) : null
+        if (cat?.name) categorySet.add(cat.name)
+      }
+      for (const m of clientMedia) {
+        const cat = m.category_id ? catMap.get(m.category_id) : null
+        if (cat?.name) categorySet.add(cat.name)
+      }
+
+      const firstImage = clientMedia.find((m) => m.media_type === 'image')
+      const firstVideoThumb = clientMedia.find((m) => Boolean(m.thumbnail_url))
+      const coverImageUrl =
+        clientProjects.find((p) => p.thumbnail_url)?.thumbnail_url ??
+        firstImage?.media_url ??
+        firstVideoThumb?.thumbnail_url ??
+        client.logo_url ??
+        null
+
+      return {
+        ...client,
+        published_projects_count: clientProjects.length,
+        published_media_count: clientMedia.length,
+        featured_videos_count: clientMedia.filter(
+          (m) => m.media_type === 'video' && m.show_in_featured_works,
+        ).length,
+        resolved_categories: Array.from(categorySet),
+        cover_image_url: coverImageUrl,
+      }
+    })
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load clients')
   }
-  const combined = `${msg} ${nestedMsg}`
-  return (
-    combined.includes('schema cache') ||
-    combined.includes('does not exist') ||
-    combined.includes('could not find the table') ||
-    combined.includes('could not find a relationship')
-  )
 }
 
 export async function listFeaturedClientVideos(
-  supabase: SupabaseClient<Database>,
   limit = 16,
   clientId?: string,
 ): Promise<ProjectMediaWithProject[]> {
-  let query = supabase
-    .from('project_media')
-    .select('*, projects!inner(id, title, slug, status), categories(*)')
-    .eq('media_type', 'video')
-    .eq('status', 'published')
-    .eq('show_in_featured_works', true)
-    .eq('projects.status', 'published')
-    .order('display_order', { ascending: true })
-    .order('created_at', { ascending: false })
-    .limit(limit)
+  try {
+    const db = await getMongoDb()
+    const filter: Record<string, unknown> = {
+      media_type: 'video',
+      status: 'published',
+      show_in_featured_works: true,
+    }
+    if (clientId) {
+      filter.client_id = clientId
+    }
 
-  if (clientId) {
-    query = query.eq('client_id', clientId)
-  }
+    const [mediaRows, projectRows, categoryRows, clientRows] = await Promise.all([
+      db
+        .collection<ProjectMedia>('project_media')
+        .find(filter, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find(
+          { status: 'published' },
+          { projection: { _id: 0, id: 1, title: 1, slug: 1, status: 1 } },
+        )
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
+      db
+        .collection<Client>('clients')
+        .find(
+          {},
+          { projection: { _id: 0, id: 1, name: 1, slug: 1, logo_url: 1 } },
+        )
+        .toArray(),
+    ])
 
-  const [{ data, error }, { data: clientRows }] = await Promise.all([
-    query,
-    supabase.from('clients').select('id, name, slug, logo_url'),
-  ])
+    const projectMap = new Map(projectRows.map((p) => [p.id, p]))
+    const categoryMap = new Map(categoryRows.map((c) => [c.id, c]))
+    const clientMap = new Map(clientRows.map((c) => [c.id, c]))
 
-  if (error) {
+    return mediaRows
+      .filter((m) => projectMap.has(m.project_id))
+      .slice(0, limit)
+      .map((media) => {
+        const p = projectMap.get(media.project_id) ?? null
+        const resolvedClient = media.client_id
+          ? clientMap.get(media.client_id) ?? null
+          : null
+        return {
+          ...media,
+          project: p
+            ? {
+                id: p.id,
+                title: p.title,
+                slug: p.slug,
+                status: p.status,
+              }
+            : null,
+          category: media.category_id
+            ? categoryMap.get(media.category_id) ?? null
+            : null,
+          client: resolvedClient,
+        }
+      })
+  } catch {
     return []
   }
-
-  const clientMap = new Map(
-    (clientRows ?? []).map((c) => [c.id, c]),
-  )
-
-  type JoinedRow = ProjectMedia & {
-    projects: {
-      id: string
-      title: string
-      slug: string
-      status: string
-    } | null
-    categories: Category | null
-  }
-
-  return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, ...media } = row
-    const resolvedClient = media.client_id ? clientMap.get(media.client_id) ?? null : null
-    return {
-      ...media,
-      project: projects ? { ...projects, client_id: media.client_id } : null,
-      category: categories ?? null,
-      client: resolvedClient,
-    }
-  })
 }
 
 export async function getPublicClientPortfolio(
-  supabase: SupabaseClient<Database>,
   slug: string,
 ): Promise<PublicClientPortfolioResult | null> {
   const parsedSlug = slugSchema.safeParse(slug)
@@ -224,246 +221,262 @@ export async function getPublicClientPortfolio(
     throw new ServiceError('VALIDATION_ERROR', 'Invalid client slug.')
   }
 
-  const { data: client, error: clientError } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('slug', parsedSlug.data)
-    .eq('status', 'active')
-    .maybeSingle()
+  try {
+    const db = await getMongoDb()
+    const client = await db
+      .collection<Client>('clients')
+      .findOne(
+        { slug: parsedSlug.data, status: 'active' },
+        { projection: { _id: 0 } },
+      )
 
-  if (clientError) {
-    throw mapSupabaseError(clientError, 'Failed to load client profile')
-  }
-  if (!client) return null
+    if (!client) return null
 
-  const [projectsRes, mediaRes, allCatsRes] = await Promise.all([
-    supabase
-      .from('projects')
-      .select('*, categories(*), project_media(*)')
-      .eq('status', 'published')
-      .eq('show_in_client_showcase', true)
-      .or(`client_id.eq.${client.id},client_name.ilike.${client.name}`)
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('project_media')
-      .select('*, projects!inner(id, title, slug, status), categories(*)')
-      .eq('status', 'published')
-      .eq('show_in_client_showcase', true)
-      .eq('projects.status', 'published')
-      .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('categories')
-      .select('*')
-      .eq('status', 'active')
-      .order('display_order', { ascending: true }),
-  ])
+    const [allPublishedProjects, allPublishedMedia, categories] =
+      await Promise.all([
+        db
+          .collection<Project>('projects')
+          .find(
+            { status: 'published', show_in_client_showcase: true },
+            { projection: { _id: 0 } },
+          )
+          .sort({ display_order: 1, created_at: -1 })
+          .toArray(),
+        db
+          .collection<ProjectMedia>('project_media')
+          .find(
+            { status: 'published', show_in_client_showcase: true },
+            { projection: { _id: 0 } },
+          )
+          .sort({ display_order: 1, created_at: -1 })
+          .toArray(),
+        db
+          .collection<Category>('categories')
+          .find({ status: 'active' }, { projection: { _id: 0 } })
+          .sort({ display_order: 1 })
+          .toArray(),
+      ])
 
-  if (projectsRes.error) {
-    throw mapSupabaseError(projectsRes.error, 'Failed to load client projects')
-  }
-
-  type ProjectJoin = Project & {
-    categories: Category | null
-    project_media: ProjectMedia[] | null
-  }
-
-  const projects: ProjectWithRelations[] = (
-    (projectsRes.data as unknown as ProjectJoin[] | null) ?? []
-  ).map(({ categories, project_media, ...proj }) => ({
-    ...proj,
-    category: categories ?? null,
-    media: [...(project_media ?? [])]
-      .filter((m) => m.status === 'published' && m.show_in_client_showcase)
-      .sort((a, b) => a.display_order - b.display_order),
-  }))
-
-  const projectIds = new Set(projects.map((p) => p.id))
-
-  type MediaJoin = ProjectMedia & {
-    projects: {
-      id: string
-      title: string
-      slug: string
-      status: string
-    } | null
-    categories: Category | null
-  }
-
-  const rawMedia = (mediaRes.data as unknown as MediaJoin[] | null) ?? []
-  const mediaItems: ProjectMediaWithProject[] = rawMedia
-    .filter(
-      (m) =>
-        m.client_id === client.id ||
-        projectIds.has(m.project_id),
-    )
-    .map(({ projects: p, categories: c, ...media }) => ({
-      ...media,
-      project: p ? { ...p, client_id: media.client_id ?? client.id } : null,
-      category: c ?? null,
-      client: {
-        id: client.id,
-        name: client.name,
-        slug: client.slug,
-        logo_url: client.logo_url,
-      },
-    }))
-
-  const featuredVideos = mediaItems.filter(
-    (m) => m.media_type === 'video' && m.show_in_featured_works,
-  )
-
-  return {
-    client,
-    projects,
-    mediaItems,
-    featuredVideos,
-    categories: allCatsRes.data ?? [],
-  }
-}
-
-export async function listAllClientsAdmin(
-  supabase: SupabaseClient<Database>,
-): Promise<ClientWithStats[]> {
-  await requireAdmin(supabase)
-
-  const [clientsRes, projectsRes, mediaRes] = await Promise.all([
-    supabase
-      .from('clients')
-      .select('*')
-      .order('display_order', { ascending: true })
-      .order('name', { ascending: true }),
-    supabase
-      .from('projects')
-      .select('id, client_id, client_name, thumbnail_url, status, categories(*)'),
-    supabase
-      .from('project_media')
-      .select(
-        'id, project_id, client_id, media_type, media_url, thumbnail_url, status, show_in_featured_works, categories(name)',
-      ),
-  ])
-
-  if (clientsRes.error) {
-    throw mapSupabaseError(clientsRes.error, 'Failed to load admin clients')
-  }
-
-  type ProjRow = {
-    id: string
-    client_id: string | null
-    client_name: string | null
-    thumbnail_url: string | null
-    status: string
-    categories: Category | null
-  }
-  type MediaRow = {
-    id: string
-    project_id: string
-    client_id: string | null
-    media_type: string
-    media_url: string
-    thumbnail_url: string | null
-    status: string
-    show_in_featured_works: boolean
-    categories: { name: string } | null
-  }
-
-  const projectRows = (projectsRes.data as unknown as ProjRow[] | null) ?? []
-  const mediaRows = (mediaRes.data as unknown as MediaRow[] | null) ?? []
-
-  return (clientsRes.data ?? []).map((client) => {
-    const lowerName = client.name.trim().toLowerCase()
-    const clientProjects = projectRows.filter(
+    const lowerClientName = client.name.trim().toLowerCase()
+    const clientProjectsRaw = allPublishedProjects.filter(
       (p) =>
         p.client_id === client.id ||
-        (!p.client_id && p.client_name?.trim().toLowerCase() === lowerName),
-    )
-    const projIds = new Set(clientProjects.map((p) => p.id))
-    const clientMedia = mediaRows.filter(
-      (m) => m.client_id === client.id || projIds.has(m.project_id),
+        (!p.client_id && p.client_name?.trim().toLowerCase() === lowerClientName),
     )
 
-    const catSet = new Set<string>(client.work_categories ?? [])
-    for (const p of clientProjects) {
-      if (p.categories?.name) catSet.add(p.categories.name)
-    }
-    for (const m of clientMedia) {
-      if (m.categories?.name) catSet.add(m.categories.name)
-    }
+    const catMap = new Map(categories.map((c) => [c.id, c]))
+    const projectMap = new Map(allPublishedProjects.map((p) => [p.id, p]))
+    const clientProjectIds = new Set(clientProjectsRaw.map((p) => p.id))
+
+    const projects: ProjectWithRelations[] = clientProjectsRaw.map((proj) => ({
+      ...proj,
+      category: proj.category_id ? catMap.get(proj.category_id) ?? null : null,
+      media: allPublishedMedia
+        .filter((m) => m.project_id === proj.id)
+        .sort((a, b) => a.display_order - b.display_order),
+    }))
+
+    const mediaItems: ProjectMediaWithProject[] = allPublishedMedia
+      .filter(
+        (m) =>
+          projectMap.has(m.project_id) &&
+          (m.client_id === client.id || clientProjectIds.has(m.project_id)),
+      )
+      .map((media) => {
+        const p = projectMap.get(media.project_id) ?? null
+        return {
+          ...media,
+          project: p
+            ? {
+                id: p.id,
+                title: p.title,
+                slug: p.slug,
+                status: p.status,
+              }
+            : null,
+          category: media.category_id ? catMap.get(media.category_id) ?? null : null,
+          client: {
+            id: client.id,
+            name: client.name,
+            slug: client.slug,
+            logo_url: client.logo_url,
+          },
+        }
+      })
+
+    const featuredVideos = mediaItems.filter(
+      (m) => m.media_type === 'video' && m.show_in_featured_works,
+    )
 
     return {
-      ...client,
-      published_projects_count: clientProjects.filter(
-        (p) => p.status === 'published',
-      ).length,
-      published_media_count: clientMedia.filter((m) => m.status === 'published')
-        .length,
-      featured_videos_count: clientMedia.filter(
-        (m) => m.media_type === 'video' && m.show_in_featured_works,
-      ).length,
-      resolved_categories: Array.from(catSet),
-      cover_image_url:
-        clientProjects.find((p) => p.thumbnail_url)?.thumbnail_url ??
-        clientMedia.find((m) => m.media_type === 'image')?.media_url ??
-        client.logo_url ??
-        null,
+      client,
+      projects,
+      mediaItems,
+      featuredVideos,
+      categories,
     }
-  })
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load client portfolio')
+  }
 }
 
-export async function listClientMediaAdmin(
-  supabase: SupabaseClient<Database>,
-): Promise<ProjectMediaWithProject[]> {
-  await requireAdmin(supabase)
+export async function listAllClientsAdmin(): Promise<ClientWithStats[]> {
+  await requireAdmin()
 
-  const [{ data, error }, { data: clientRows, error: clientsErr }] =
-    await Promise.all([
-      supabase
-        .from('project_media')
-        .select('*, projects(id, title, slug, status), categories(*)')
-        .order('display_order', { ascending: true })
-        .order('created_at', { ascending: false }),
-      supabase.from('clients').select('id, name, slug, logo_url'),
+  try {
+    const db = await getMongoDb()
+    const [clients, projectRows, mediaRows, categoryRows] = await Promise.all([
+      db
+        .collection<Client>('clients')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, name: 1 })
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find(
+          {},
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              client_id: 1,
+              client_name: 1,
+              thumbnail_url: 1,
+              status: 1,
+              category_id: 1,
+            },
+          },
+        )
+        .toArray(),
+      db
+        .collection<ProjectMedia>('project_media')
+        .find(
+          {},
+          {
+            projection: {
+              _id: 0,
+              id: 1,
+              project_id: 1,
+              client_id: 1,
+              media_type: 1,
+              media_url: 1,
+              thumbnail_url: 1,
+              status: 1,
+              show_in_featured_works: 1,
+              category_id: 1,
+            },
+          },
+        )
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
     ])
 
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to load client works media')
-  }
-  if (clientsErr && isClientSchemaMissingError(clientsErr)) {
-    throw mapSupabaseError(clientsErr, 'Client Showcase database migration is pending')
-  }
+    const catMap = new Map(categoryRows.map((c) => [c.id, c]))
 
-  const clientMap = new Map((clientRows ?? []).map((c) => [c.id, c]))
+    return clients.map((client) => {
+      const lowerName = client.name.trim().toLowerCase()
+      const clientProjects = projectRows.filter(
+        (p) =>
+          p.client_id === client.id ||
+          (!p.client_id && p.client_name?.trim().toLowerCase() === lowerName),
+      )
+      const projIds = new Set(clientProjects.map((p) => p.id))
+      const clientMedia = mediaRows.filter(
+        (m) => m.client_id === client.id || projIds.has(m.project_id),
+      )
 
-  type JoinedRow = ProjectMedia & {
-    projects: {
-      id: string
-      title: string
-      slug: string
-      status: string
-    } | null
-    categories: Category | null
+      const catSet = new Set<string>(client.work_categories ?? [])
+      for (const p of clientProjects) {
+        const cat = p.category_id ? catMap.get(p.category_id) : null
+        if (cat?.name) catSet.add(cat.name)
+      }
+      for (const m of clientMedia) {
+        const cat = m.category_id ? catMap.get(m.category_id) : null
+        if (cat?.name) catSet.add(cat.name)
+      }
+
+      return {
+        ...client,
+        published_projects_count: clientProjects.filter(
+          (p) => p.status === 'published',
+        ).length,
+        published_media_count: clientMedia.filter(
+          (m) => m.status === 'published',
+        ).length,
+        featured_videos_count: clientMedia.filter(
+          (m) => m.media_type === 'video' && m.show_in_featured_works,
+        ).length,
+        resolved_categories: Array.from(catSet),
+        cover_image_url:
+          clientProjects.find((p) => p.thumbnail_url)?.thumbnail_url ??
+          clientMedia.find((m) => m.media_type === 'image')?.media_url ??
+          client.logo_url ??
+          null,
+      }
+    })
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load admin clients')
   }
+}
 
-  return ((data as unknown as JoinedRow[] | null) ?? []).map((row) => {
-    const { projects, categories, ...media } = row
-    const resolvedClient = media.client_id
-      ? clientMap.get(media.client_id) ?? null
-      : null
-    return {
-      ...media,
-      project: projects ? { ...projects, client_id: media.client_id } : null,
-      category: categories ?? null,
-      client: resolvedClient,
-    }
-  })
+export async function listClientMediaAdmin(): Promise<ProjectMediaWithProject[]> {
+  await requireAdmin()
+
+  try {
+    const db = await getMongoDb()
+    const [mediaRows, projectRows, categoryRows, clientRows] = await Promise.all([
+      db
+        .collection<ProjectMedia>('project_media')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: -1 })
+        .toArray(),
+      db
+        .collection<Project>('projects')
+        .find(
+          {},
+          { projection: { _id: 0, id: 1, title: 1, slug: 1, status: 1 } },
+        )
+        .toArray(),
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .toArray(),
+      db
+        .collection<Client>('clients')
+        .find(
+          {},
+          { projection: { _id: 0, id: 1, name: 1, slug: 1, logo_url: 1 } },
+        )
+        .toArray(),
+    ])
+
+    const projectMap = new Map(projectRows.map((p) => [p.id, p]))
+    const categoryMap = new Map(categoryRows.map((c) => [c.id, c]))
+    const clientMap = new Map(clientRows.map((c) => [c.id, c]))
+
+    return mediaRows.map((media) => {
+      const p = projectMap.get(media.project_id) ?? null
+      return {
+        ...media,
+        project: p
+          ? { id: p.id, title: p.title, slug: p.slug, status: p.status }
+          : null,
+        category: media.category_id ? categoryMap.get(media.category_id) ?? null : null,
+        client: media.client_id ? clientMap.get(media.client_id) ?? null : null,
+      }
+    })
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load client works media')
+  }
 }
 
 export async function createClientAdmin(
-  supabase: SupabaseClient<Database>,
   input: CreateClientInput,
 ): Promise<Client> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   const parsed = createClientSchema.safeParse(input)
   if (!parsed.success) {
@@ -480,35 +493,36 @@ export async function createClientAdmin(
     throw new ServiceError('VALIDATION_ERROR', 'Invalid client slug.')
   }
 
-  const { data, error } = await supabase
-    .from('clients')
-    .insert({
-      name: sanitizeTextMetadata(parsed.data.name) ?? parsed.data.name,
-      slug: slugCheck.data,
-      logo_url: parsed.data.logo_url ?? null,
-      short_description: sanitizeTextMetadata(parsed.data.short_description),
-      industry: sanitizeTextMetadata(parsed.data.industry),
-      work_categories: parsed.data.work_categories ?? [],
-      featured: parsed.data.featured,
-      display_order: parsed.data.display_order,
-      status: parsed.data.status,
-    })
-    .select('*')
-    .single()
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to create client')
+  const now = new Date().toISOString()
+  const doc: Client = {
+    id: crypto.randomUUID(),
+    name: sanitizeTextMetadata(parsed.data.name) ?? parsed.data.name,
+    slug: slugCheck.data,
+    logo_url: parsed.data.logo_url ?? null,
+    short_description: sanitizeTextMetadata(parsed.data.short_description),
+    industry: sanitizeTextMetadata(parsed.data.industry),
+    work_categories: parsed.data.work_categories ?? [],
+    featured: parsed.data.featured,
+    display_order: parsed.data.display_order,
+    status: parsed.data.status,
+    created_at: now,
+    updated_at: now,
   }
 
-  return data
+  try {
+    const db = await getMongoDb()
+    await db.collection<Client>('clients').insertOne({ ...doc })
+    return doc
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to create client')
+  }
 }
 
 export async function updateClientAdmin(
-  supabase: SupabaseClient<Database>,
   id: string,
   input: UpdateClientInput,
 ): Promise<Client> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   if (!uuidSchema.safeParse(id).success) {
     throw new ServiceError('VALIDATION_ERROR', 'Invalid client ID.')
@@ -524,111 +538,117 @@ export async function updateClientAdmin(
   }
 
   const d = parsed.data
-  const { data, error } = await supabase
-    .from('clients')
-    .update({
-      ...(d.name !== undefined
-        ? { name: sanitizeTextMetadata(d.name) ?? d.name }
-        : {}),
-      ...(d.slug !== undefined ? { slug: d.slug } : {}),
-      ...(d.logo_url !== undefined ? { logo_url: d.logo_url } : {}),
-      ...(d.short_description !== undefined
-        ? { short_description: sanitizeTextMetadata(d.short_description) }
-        : {}),
-      ...(d.industry !== undefined
-        ? { industry: sanitizeTextMetadata(d.industry) }
-        : {}),
-      ...(d.work_categories !== undefined
-        ? { work_categories: d.work_categories }
-        : {}),
-      ...(d.featured !== undefined ? { featured: d.featured } : {}),
-      ...(d.display_order !== undefined ? { display_order: d.display_order } : {}),
-      ...(d.status !== undefined ? { status: d.status } : {}),
-    })
-    .eq('id', id)
-    .select('*')
-    .single()
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to update client')
+  const updates: Partial<Client> = {
+    ...(d.name !== undefined
+      ? { name: sanitizeTextMetadata(d.name) ?? d.name }
+      : {}),
+    ...(d.slug !== undefined ? { slug: d.slug } : {}),
+    ...(d.logo_url !== undefined ? { logo_url: d.logo_url } : {}),
+    ...(d.short_description !== undefined
+      ? { short_description: sanitizeTextMetadata(d.short_description) }
+      : {}),
+    ...(d.industry !== undefined
+      ? { industry: sanitizeTextMetadata(d.industry) }
+      : {}),
+    ...(d.work_categories !== undefined
+      ? { work_categories: d.work_categories }
+      : {}),
+    ...(d.featured !== undefined ? { featured: d.featured } : {}),
+    ...(d.display_order !== undefined
+      ? { display_order: d.display_order }
+      : {}),
+    ...(d.status !== undefined ? { status: d.status } : {}),
+    updated_at: new Date().toISOString(),
   }
 
-  return data
+  try {
+    const db = await getMongoDb()
+    const updated = await db
+      .collection<Client>('clients')
+      .findOneAndUpdate(
+        { id },
+        { $set: updates },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      )
+    if (!updated) {
+      throw new ServiceError('NOT_FOUND', 'Client record not found.')
+    }
+    return updated
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to update client')
+  }
 }
 
-/**
- * Ensures a published container project exists for the selected client so posters
- * and external video embeds created in Client Works satisfy project_media FK rules
- * without creating duplicate client records or hiding items unnecessarily.
- */
 export async function ensureClientShowcaseProject(
-  supabase: SupabaseClient<Database>,
   clientId: string,
   categoryId?: string | null,
 ): Promise<Project> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   if (!uuidSchema.safeParse(clientId).success) {
     throw new ServiceError('VALIDATION_ERROR', 'Invalid client ID.')
   }
 
-  const { data: client, error: clientError } = await supabase
-    .from('clients')
-    .select('*')
-    .eq('id', clientId)
-    .maybeSingle()
+  try {
+    const db = await getMongoDb()
+    const client = await db
+      .collection<Client>('clients')
+      .findOne({ id: clientId }, { projection: { _id: 0 } })
 
-  if (clientError) {
-    throw mapSupabaseError(clientError, 'Failed to locate client')
-  }
-  if (!client) {
-    throw new ServiceError('NOT_FOUND', 'Client record not found.')
-  }
+    if (!client) {
+      throw new ServiceError('NOT_FOUND', 'Client record not found.')
+    }
 
-  const { data: existingProject } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('client_id', client.id)
-    .order('status', { ascending: false })
-    .order('display_order', { ascending: true })
-    .limit(1)
-    .maybeSingle()
+    const existingProject = await db
+      .collection<Project>('projects')
+      .findOne(
+        { client_id: client.id },
+        {
+          projection: { _id: 0 },
+          sort: { status: -1, display_order: 1 },
+        },
+      )
 
-  if (existingProject) {
-    return existingProject
-  }
+    if (existingProject) {
+      return existingProject
+    }
 
-  const baseSlug = slugify(`${client.slug}-works`) || `client-${client.slug}`
-  const { data: slugConflict } = await supabase
-    .from('projects')
-    .select('id')
-    .eq('slug', baseSlug)
-    .maybeSingle()
+    const baseSlug = slugify(`${client.slug}-works`) || `client-${client.slug}`
+    const slugConflict = await db
+      .collection<Project>('projects')
+      .findOne({ slug: baseSlug }, { projection: { _id: 0, id: 1 } })
 
-  const finalSlug = slugConflict ? `${baseSlug}-${Date.now().toString(36)}` : baseSlug
+    const finalSlug = slugConflict
+      ? `${baseSlug}-${Date.now().toString(36)}`
+      : baseSlug
 
-  const { data: created, error: createError } = await supabase
-    .from('projects')
-    .insert({
+    const now = new Date().toISOString()
+    const doc: Project = {
+      id: crypto.randomUUID(),
       title: `${client.name} Creative Works`,
       slug: finalSlug,
-      description: client.short_description ?? `Creative deliverables for ${client.name}.`,
+      description:
+        client.short_description ?? `Creative deliverables for ${client.name}.`,
       client_name: client.name,
       client_id: client.id,
       category_id: categoryId ?? null,
       project_type: client.industry ?? 'Client Showcase',
+      thumbnail_url: null,
+      seo_title: null,
+      seo_description: null,
+      og_image_url: null,
       show_in_portfolio: true,
       show_in_client_showcase: true,
       featured: false,
       display_order: client.display_order,
       status: 'published',
-    })
-    .select('*')
-    .single()
+      created_at: now,
+      updated_at: now,
+    }
 
-  if (createError) {
-    throw mapSupabaseError(createError, 'Failed to initialize client showcase project')
+    await db.collection<Project>('projects').insertOne({ ...doc })
+    return doc
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to initialize client showcase project')
   }
-
-  return created
 }

@@ -1,54 +1,20 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import type {
-  Database,
-  Json,
-  SiteSettings,
-  SiteSettingsRow,
-  SocialLinkItem,
-} from '@/types/database'
+import type { SiteSettings, SocialLinkItem } from '@/types/database'
 import {
   updateSiteSettingsSchema,
   type UpdateSiteSettingsInput,
 } from '@/lib/schemas/settings'
+import { DEFAULT_SITE_SETTINGS } from '@/lib/constants/siteSettings'
+import { getMongoDb } from '@/lib/mongodb'
 import { requireAdmin } from './auth.service'
-import { mapSupabaseError, ServiceError } from './errors'
+import { mapMongoError, ServiceError } from './errors'
 
-export const DEFAULT_SITE_SETTINGS: SiteSettings = {
-  id: 'default',
-  site_title: 'BETROVERSE — Creative & Digital Agency Showcase',
-  brand_name: 'Betroverse',
-  tagline: 'Your vision, our craft.',
-  hero_badge: 'BETROVERSE — AGENCY SHOWCASE',
-  hero_headline_primary: 'A creative studio for',
-  hero_headline_secondary: 'bold digital craft.',
-  hero_description:
-    'Betroverse partners with ambitious brands to build unmistakable identities, campaigns, and interactive web experiences.',
-  agency_intro_heading: 'Built for brands that refuse to blend in.',
-  agency_description:
-    'Betroverse combines strategic rigor with expressive craft—uniting identity design, social-first video storytelling, and modern web engineering into cohesive flagship launches.',
-  contact_heading: 'Have a vision ready to launch?',
-  contact_description:
-    'Tell us about your brand, campaign timeline, and creative goals.',
-  contact_email: 'hello@betroverse.com',
-  contact_phone: null,
-  contact_location: null,
-  social_links: [{ label: 'Instagram', url: 'https://www.instagram.com/' }],
-  marquee_items: [
-    'Brand Architecture',
-    'Creative Direction',
-    'Motion & Reels',
-    'Digital Experiences',
-  ],
-  hero_max_active_videos: 5,
-  hero_video_max_size_mb: 25,
-  updated_at: new Date(0).toISOString(),
-}
+export { DEFAULT_SITE_SETTINGS }
 
-function normalizeSettingsRow(row: SiteSettingsRow | null): SiteSettings {
+function normalizeSettingsRow(row: SiteSettings | null): SiteSettings {
   if (!row) return DEFAULT_SITE_SETTINGS
 
   const socialLinks: SocialLinkItem[] = Array.isArray(row.social_links)
-    ? row.social_links.reduce<SocialLinkItem[]>((acc, item) => {
+    ? (row.social_links as unknown[]).reduce<SocialLinkItem[]>((acc, item) => {
         if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
           const obj = item as Record<string, unknown>
           if (typeof obj.label === 'string' && typeof obj.url === 'string') {
@@ -73,28 +39,22 @@ function normalizeSettingsRow(row: SiteSettingsRow | null): SiteSettings {
   }
 }
 
-export async function getSiteSettings(
-  supabase: SupabaseClient<Database>,
-): Promise<SiteSettings> {
-  const { data, error } = await supabase
-    .from('site_settings')
-    .select('*')
-    .eq('id', 'default')
-    .maybeSingle()
-
-  if (error) {
-    // Gracefully fall back if migration 0003 hasn't been applied yet
+export async function getSiteSettings(): Promise<SiteSettings> {
+  try {
+    const db = await getMongoDb()
+    const data = await db
+      .collection<SiteSettings>('site_settings')
+      .findOne({ id: 'default' }, { projection: { _id: 0 } })
+    return normalizeSettingsRow(data)
+  } catch {
     return DEFAULT_SITE_SETTINGS
   }
-
-  return normalizeSettingsRow(data)
 }
 
 export async function updateSiteSettings(
-  supabase: SupabaseClient<Database>,
   input: UpdateSiteSettingsInput,
 ): Promise<SiteSettings> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   const parsed = updateSiteSettingsSchema.safeParse(input)
   if (!parsed.success) {
@@ -106,33 +66,45 @@ export async function updateSiteSettings(
   }
 
   const d = parsed.data
-  const { data, error } = await supabase
-    .from('site_settings')
-    .upsert({
-      id: 'default',
-      site_title: d.site_title,
-      brand_name: d.brand_name,
-      tagline: d.tagline,
-      hero_badge: d.hero_badge,
-      hero_headline_primary: d.hero_headline_primary,
-      hero_headline_secondary: d.hero_headline_secondary,
-      hero_description: d.hero_description,
-      agency_intro_heading: d.agency_intro_heading,
-      agency_description: d.agency_description,
-      contact_heading: d.contact_heading,
-      contact_description: d.contact_description,
-      contact_email: d.contact_email,
-      contact_phone: d.contact_phone ?? null,
-      contact_location: d.contact_location ?? null,
-      social_links: d.social_links as unknown as Json,
-      marquee_items: d.marquee_items as unknown as Json,
-    })
-    .select('*')
-    .single()
+  const now = new Date().toISOString()
 
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to save website settings')
+  try {
+    const db = await getMongoDb()
+    const updated = await db
+      .collection<SiteSettings>('site_settings')
+      .findOneAndUpdate(
+        { id: 'default' },
+        {
+          $set: {
+            id: 'default',
+            site_title: d.site_title,
+            brand_name: d.brand_name,
+            tagline: d.tagline,
+            hero_badge: d.hero_badge,
+            hero_headline_primary: d.hero_headline_primary,
+            hero_headline_secondary: d.hero_headline_secondary,
+            hero_description: d.hero_description,
+            agency_intro_heading: d.agency_intro_heading,
+            agency_description: d.agency_description,
+            contact_heading: d.contact_heading,
+            contact_description: d.contact_description,
+            contact_email: d.contact_email,
+            contact_phone: d.contact_phone ?? null,
+            contact_location: d.contact_location ?? null,
+            social_links: d.social_links,
+            marquee_items: d.marquee_items,
+            updated_at: now,
+          },
+          $setOnInsert: {
+            hero_max_active_videos: 5,
+            hero_video_max_size_mb: 25,
+          },
+        },
+        { upsert: true, returnDocument: 'after', projection: { _id: 0 } },
+      )
+
+    return normalizeSettingsRow(updated)
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to save website settings')
   }
-
-  return normalizeSettingsRow(data)
 }

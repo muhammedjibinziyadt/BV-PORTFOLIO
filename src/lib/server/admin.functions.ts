@@ -14,8 +14,9 @@ import type {
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
-import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase'
+import { isMongoConfigured } from '@/lib/mongodb'
 import {
+  addProjectImageMedia,
   addProjectVideoEmbed,
   createCategory,
   createClientAdmin,
@@ -32,8 +33,6 @@ import {
   getHeroVideoSettings,
   getProjectById,
   getSiteSettings,
-  isClientSchemaMissingError,
-  isHeroVideoSchemaMissingError,
   listAllCategories,
   listAllCategoriesWithCounts,
   listAllClientsAdmin,
@@ -48,6 +47,7 @@ import {
   reorderHeroVideosAdmin,
   reorderProjectMedia,
   reorderProjects,
+  replaceProjectImageMediaRecord,
   requireAdmin,
   signInAdmin,
   signOutAdmin,
@@ -67,6 +67,7 @@ import {
   createCategorySchema,
   createClientSchema,
   createHeroVideoSchema,
+  createImageMediaSchema,
   createProjectSchema,
   createVideoMediaSchema,
   heroVideoSettingsSchema,
@@ -161,18 +162,6 @@ export interface AdminClientsState {
   categories: Category[]
 }
 
-export interface AdminHeroVideosState {
-  configured: boolean
-  authenticated: boolean
-  adminEmail: string | null
-  adminRole: string | null
-  migrationPending?: boolean
-  schemaError?: string | null
-  videos: HeroVideo[]
-  maxActiveVideos: number
-  maxSizeMb: number
-}
-
 const EMPTY_METRICS: AdminDashboardMetrics = {
   totalProjects: 0,
   publishedProjects: 0,
@@ -209,7 +198,7 @@ function revalidateAllRoutes() {
 }
 
 export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -221,8 +210,7 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -236,13 +224,13 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
   }
 
   const [metrics, recentProjects, recentActivities] = await Promise.all([
-    getAdminDashboardMetrics(supabase),
-    listAllProjects(supabase, {
+    getAdminDashboardMetrics(),
+    listAllProjects({
       sortBy: 'updated_at',
       sortOrder: 'desc',
       limit: 6,
     }),
-    listRecentAdminActivity(supabase, 12).catch(() => []),
+    listRecentAdminActivity(12).catch(() => []),
   ])
 
   return {
@@ -257,7 +245,7 @@ export async function fetchAdminOverviewState(): Promise<AdminDashboardOverviewS
 }
 
 export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -268,8 +256,7 @@ export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -282,12 +269,12 @@ export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
   }
 
   const [projects, categories] = await Promise.all([
-    listAllProjects(supabase, {
+    listAllProjects({
       sortBy: 'display_order',
       sortOrder: 'asc',
       limit: 100,
     }),
-    listAllCategories(supabase),
+    listAllCategories(),
   ])
 
   return {
@@ -301,7 +288,7 @@ export async function fetchAdminDashboardState(): Promise<AdminProjectsState> {
 }
 
 export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -311,8 +298,7 @@ export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState>
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -323,7 +309,7 @@ export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState>
     }
   }
 
-  const categories = await listAllCategoriesWithCounts(supabase)
+  const categories = await listAllCategoriesWithCounts()
 
   return {
     configured: true,
@@ -335,7 +321,7 @@ export async function fetchAdminCategoriesState(): Promise<AdminCategoriesState>
 }
 
 export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibraryState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -346,8 +332,7 @@ export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibrarySt
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -360,8 +345,8 @@ export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibrarySt
   }
 
   const [mediaItems, projects] = await Promise.all([
-    listAllMediaLibrary(supabase),
-    listAllProjects(supabase, {
+    listAllMediaLibrary(),
+    listAllProjects({
       sortBy: 'display_order',
       sortOrder: 'asc',
       limit: 100,
@@ -379,7 +364,7 @@ export async function fetchAdminMediaLibraryState(): Promise<AdminMediaLibrarySt
 }
 
 export async function fetchAdminVideosState(): Promise<AdminVideosState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -391,8 +376,7 @@ export async function fetchAdminVideosState(): Promise<AdminVideosState> {
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -406,13 +390,13 @@ export async function fetchAdminVideosState(): Promise<AdminVideosState> {
   }
 
   const [videos, projects, categories] = await Promise.all([
-    listVideoMediaLibrary(supabase),
-    listAllProjects(supabase, {
+    listVideoMediaLibrary(),
+    listAllProjects({
       sortBy: 'display_order',
       sortOrder: 'asc',
       limit: 100,
     }),
-    listAllCategories(supabase),
+    listAllCategories(),
   ])
 
   return {
@@ -427,7 +411,7 @@ export async function fetchAdminVideosState(): Promise<AdminVideosState> {
 }
 
 export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -437,8 +421,7 @@ export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -449,7 +432,7 @@ export async function fetchAdminSettingsState(): Promise<AdminSettingsState> {
     }
   }
 
-  const settings = await getSiteSettings(supabase)
+  const settings = await getSiteSettings()
   return {
     configured: true,
     authenticated: true,
@@ -468,7 +451,7 @@ export async function fetchAdminProjectEditorState(input: {
   project: ProjectWithRelations | null
   categories: Category[]
 }> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -479,8 +462,7 @@ export async function fetchAdminProjectEditorState(input: {
   }
 
   const parsedId = z.object({ id: z.string().uuid() }).safeParse(input?.data)
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -502,8 +484,8 @@ export async function fetchAdminProjectEditorState(input: {
   }
 
   const [project, categories] = await Promise.all([
-    getProjectById(supabase, parsedId.data.id),
-    listAllCategories(supabase),
+    getProjectById(parsedId.data.id),
+    listAllCategories(),
   ])
 
   return {
@@ -518,8 +500,7 @@ export async function fetchAdminProjectEditorState(input: {
 export async function adminSignInFn(input: { data: unknown }) {
   return runAction(async () => {
     const parsed = adminSignInSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const session = await signInAdmin(supabase, parsed)
+    const session = await signInAdmin(parsed)
     revalidateAllRoutes()
     return { email: session.profile.email, role: session.profile.role }
   })
@@ -527,9 +508,8 @@ export async function adminSignInFn(input: { data: unknown }) {
 
 export async function adminSignOutFn() {
   return runAction(async () => {
-    if (!isSupabaseConfigured()) return { ok: true }
-    const supabase = await createSupabaseServerClient()
-    await signOutAdmin(supabase)
+    if (!isMongoConfigured()) return { ok: true }
+    await signOutAdmin()
     revalidateAllRoutes()
     return { ok: true }
   })
@@ -540,9 +520,8 @@ export async function adminCreateCategoryFn(input: {
 }): Promise<ActionResult<Category>> {
   return runAction(async () => {
     const parsed = createCategorySchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const created = await createCategory(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await createCategory(parsed)
+    await logAdminActivity({
       action: 'category.created',
       entityType: 'category',
       entityId: created.id,
@@ -560,9 +539,8 @@ export async function adminUpdateCategoryFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), data: updateCategorySchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateCategory(supabase, parsed.id, parsed.data)
-    await logAdminActivity(supabase, {
+    const updated = await updateCategory(parsed.id, parsed.data)
+    await logAdminActivity({
       action: 'category.updated',
       entityType: 'category',
       entityId: updated.id,
@@ -576,9 +554,8 @@ export async function adminUpdateCategoryFn(input: {
 export async function adminReorderCategoriesFn(input: { data: unknown }) {
   return runAction(async () => {
     const parsed = reorderIdsSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await reorderCategories(supabase, parsed)
-    await logAdminActivity(supabase, {
+    await reorderCategories(parsed)
+    await logAdminActivity({
       action: 'category.reordered',
       entityType: 'category',
       entityLabel: `${parsed.length} categories`,
@@ -597,11 +574,10 @@ export async function adminDeleteCategoryFn(input: { data: unknown }) {
         label: z.string().optional(),
       })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await deleteCategory(supabase, parsed.id, {
+    await deleteCategory(parsed.id, {
       detachProjects: parsed.detachProjects,
     })
-    await logAdminActivity(supabase, {
+    await logAdminActivity({
       action: 'category.deleted',
       entityType: 'category',
       entityId: parsed.id,
@@ -617,9 +593,8 @@ export async function adminCreateProjectFn(input: {
 }): Promise<ActionResult<Project>> {
   return runAction(async () => {
     const parsed = createProjectSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const created = await createProject(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await createProject(parsed)
+    await logAdminActivity({
       action:
         created.status === 'published'
           ? 'project.published'
@@ -640,8 +615,7 @@ export async function adminUpdateProjectFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), data: updateProjectSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateProject(supabase, parsed.id, parsed.data)
+    const updated = await updateProject(parsed.id, parsed.data)
     const action =
       parsed.data.status === 'published'
         ? 'project.published'
@@ -649,7 +623,7 @@ export async function adminUpdateProjectFn(input: {
           ? 'project.unpublished'
           : 'project.updated'
 
-    await logAdminActivity(supabase, {
+    await logAdminActivity({
       action,
       entityType: 'project',
       entityId: updated.id,
@@ -663,9 +637,8 @@ export async function adminUpdateProjectFn(input: {
 export async function adminReorderProjectsFn(input: { data: unknown }) {
   return runAction(async () => {
     const parsed = reorderIdsSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await reorderProjects(supabase, parsed)
-    await logAdminActivity(supabase, {
+    await reorderProjects(parsed)
+    await logAdminActivity({
       action: 'project.reordered',
       entityType: 'project',
       entityLabel: `${parsed.length} projects`,
@@ -680,9 +653,8 @@ export async function adminDeleteProjectFn(input: { data: unknown }) {
     const parsed = z
       .object({ id: z.string().uuid(), label: z.string().optional() })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await deleteProject(supabase, parsed.id)
-    await logAdminActivity(supabase, {
+    await deleteProject(parsed.id)
+    await logAdminActivity({
       action: 'project.deleted',
       entityType: 'project',
       entityId: parsed.id,
@@ -703,9 +675,84 @@ export async function adminPreviewVideoEmbedFn(input: {
         thumbnailUrl: safeHttpUrlSchema.nullable().optional(),
       })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await requireAdmin(supabase)
+    await requireAdmin()
     return parseVideoEmbedUrl(parsed.url, parsed.thumbnailUrl ?? null)
+  })
+}
+
+export async function adminAddImageMediaFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const parsed = createImageMediaSchema.parse(input.data)
+    const created = await addProjectImageMedia(parsed)
+    await logAdminActivity({
+      action: 'media.image_uploaded',
+      entityType: 'media',
+      entityId: created.id,
+      entityLabel: created.title || created.caption || created.media_role,
+    })
+    revalidateAllRoutes()
+    return created
+  })
+}
+
+export async function adminAddClientImageMediaFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const raw = (input.data ?? {}) as Record<string, unknown>
+    const clientId = z.string().uuid('Client is required').parse(raw.client_id)
+    let projectId =
+      typeof raw.project_id === 'string' && raw.project_id
+        ? raw.project_id
+        : undefined
+    if (!projectId) {
+      const containerProject = await ensureClientShowcaseProject(
+        clientId,
+        typeof raw.category_id === 'string' ? raw.category_id : null,
+      )
+      projectId = containerProject.id
+    }
+    const parsed = createImageMediaSchema.parse({
+      ...raw,
+      project_id: projectId,
+      client_id: clientId,
+    })
+    const created = await addProjectImageMedia(parsed)
+    await logAdminActivity({
+      action: 'media.image_uploaded',
+      entityType: 'media',
+      entityId: created.id,
+      entityLabel: created.title || created.media_role,
+    })
+    revalidateAllRoutes()
+    return created
+  })
+}
+
+export async function adminReplaceImageMediaFn(input: {
+  data: unknown
+}): Promise<ActionResult<ProjectMedia>> {
+  return runAction(async () => {
+    const parsed = z
+      .object({
+        mediaId: z.string().uuid(),
+        publicUrl: safeHttpUrlSchema,
+        storagePath: z.string().trim().min(1),
+        mimeType: z.string().trim().min(1),
+        fileSize: z.number().int().nonnegative(),
+      })
+      .parse(input.data)
+    const updated = await replaceProjectImageMediaRecord(parsed)
+    await logAdminActivity({
+      action: 'media.image_replaced',
+      entityType: 'media',
+      entityId: updated.id,
+      entityLabel: updated.title || updated.media_role,
+    })
+    revalidateAllRoutes()
+    return updated
   })
 }
 
@@ -714,9 +761,8 @@ export async function adminAddVideoEmbedFn(input: {
 }): Promise<ActionResult<ProjectMedia>> {
   return runAction(async () => {
     const parsed = createVideoMediaSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const created = await addProjectVideoEmbed(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await addProjectVideoEmbed(parsed)
+    await logAdminActivity({
       action: 'media.video_added',
       entityType: 'media',
       entityId: created.id,
@@ -734,9 +780,8 @@ export async function adminUpdateMediaFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), data: updateMediaSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateProjectMedia(supabase, parsed.id, parsed.data)
-    await logAdminActivity(supabase, {
+    const updated = await updateProjectMedia(parsed.id, parsed.data)
+    await logAdminActivity({
       action: 'media.updated',
       entityType: 'media',
       entityId: updated.id,
@@ -752,8 +797,7 @@ export async function adminReorderMediaFn(input: { data: unknown }) {
     const parsed = z
       .object({ projectId: z.string().uuid(), orderedIds: reorderIdsSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await reorderProjectMedia(supabase, parsed.projectId, parsed.orderedIds)
+    await reorderProjectMedia(parsed.projectId, parsed.orderedIds)
     revalidateAllRoutes()
     return { ok: true }
   })
@@ -764,9 +808,8 @@ export async function adminDeleteMediaFn(input: { data: unknown }) {
     const parsed = z
       .object({ id: z.string().uuid(), label: z.string().optional() })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await deleteProjectMedia(supabase, parsed.id)
-    await logAdminActivity(supabase, {
+    await deleteProjectMedia(parsed.id)
+    await logAdminActivity({
       action: 'media.deleted',
       entityType: 'media',
       entityId: parsed.id,
@@ -782,9 +825,8 @@ export async function adminUpdateSiteSettingsFn(input: {
 }): Promise<ActionResult<SiteSettings>> {
   return runAction(async () => {
     const parsed = updateSiteSettingsSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateSiteSettings(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const updated = await updateSiteSettings(parsed)
+    await logAdminActivity({
       action: 'settings.updated',
       entityType: 'settings',
       entityId: 'default',
@@ -798,7 +840,7 @@ export async function adminUpdateSiteSettingsFn(input: {
 export async function fetchAdminClientsState(
   initialClientSlug?: string | null,
 ): Promise<AdminClientsState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -814,8 +856,7 @@ export async function fetchAdminClientsState(
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -833,12 +874,12 @@ export async function fetchAdminClientsState(
   }
 
   const [projectsResult, categoriesResult] = await Promise.allSettled([
-    listAllProjects(supabase, {
+    listAllProjects({
       sortBy: 'display_order',
       sortOrder: 'asc',
       limit: 100,
     }),
-    listAllCategories(supabase),
+    listAllCategories(),
   ])
 
   const projects =
@@ -848,8 +889,8 @@ export async function fetchAdminClientsState(
 
   try {
     const [clients, mediaItems] = await Promise.all([
-      listAllClientsAdmin(supabase),
-      listClientMediaAdmin(supabase),
+      listAllClientsAdmin(),
+      listClientMediaAdmin(),
     ])
 
     return {
@@ -866,17 +907,16 @@ export async function fetchAdminClientsState(
       categories,
     }
   } catch (err) {
-    const schemaMissing = isClientSchemaMissingError(err)
     return {
       configured: true,
       authenticated: true,
       adminEmail: session.profile.email,
       adminRole: session.profile.role,
-      migrationPending: schemaMissing,
+      migrationPending: false,
       schemaError:
         err instanceof Error
           ? err.message
-          : 'Failed to load Client Works data from Supabase.',
+          : 'Failed to load Client Works data from MongoDB.',
       initialClientSlug: initialClientSlug ?? null,
       clients: [],
       mediaItems: [],
@@ -891,9 +931,8 @@ export async function adminCreateClientFn(input: {
 }): Promise<ActionResult<Client>> {
   return runAction(async () => {
     const parsed = createClientSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const created = await createClientAdmin(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await createClientAdmin(parsed)
+    await logAdminActivity({
       action: 'client.created',
       entityType: 'client',
       entityId: created.id,
@@ -911,9 +950,8 @@ export async function adminUpdateClientFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), data: updateClientSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateClientAdmin(supabase, parsed.id, parsed.data)
-    await logAdminActivity(supabase, {
+    const updated = await updateClientAdmin(parsed.id, parsed.data)
+    await logAdminActivity({
       action: 'client.updated',
       entityType: 'client',
       entityId: updated.id,
@@ -934,9 +972,7 @@ export async function adminEnsureClientProjectFn(input: {
         categoryId: z.string().uuid().nullable().optional(),
       })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
     const project = await ensureClientShowcaseProject(
-      supabase,
       parsed.clientId,
       parsed.categoryId ?? null,
     )
@@ -951,14 +987,12 @@ export async function adminAddClientVideoFn(input: {
   return runAction(async () => {
     const raw = (input.data ?? {}) as Record<string, unknown>
     const clientId = z.string().uuid('Client is required').parse(raw.client_id)
-    const supabase = await createSupabaseServerClient()
     let projectId =
       typeof raw.project_id === 'string' && raw.project_id
         ? raw.project_id
         : undefined
     if (!projectId) {
       const containerProject = await ensureClientShowcaseProject(
-        supabase,
         clientId,
         typeof raw.category_id === 'string' ? raw.category_id : null,
       )
@@ -970,8 +1004,8 @@ export async function adminAddClientVideoFn(input: {
       project_id: projectId,
       client_id: clientId,
     })
-    const created = await addProjectVideoEmbed(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await addProjectVideoEmbed(parsed)
+    await logAdminActivity({
       action: 'media.video_added',
       entityType: 'media',
       entityId: created.id,
@@ -983,7 +1017,7 @@ export async function adminAddClientVideoFn(input: {
 }
 
 export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       authenticated: false,
@@ -997,8 +1031,7 @@ export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState>
     }
   }
 
-  const supabase = await createSupabaseServerClient()
-  const session = await getCurrentAdminSession(supabase)
+  const session = await getCurrentAdminSession()
   if (!session) {
     return {
       configured: true,
@@ -1013,10 +1046,10 @@ export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState>
     }
   }
 
-  const settingsRes = await getHeroVideoSettings(supabase)
+  const settingsRes = await getHeroVideoSettings()
 
   try {
-    const videos = await listAllHeroVideosAdmin(supabase)
+    const videos = await listAllHeroVideosAdmin()
     return {
       configured: true,
       authenticated: true,
@@ -1029,17 +1062,16 @@ export async function fetchAdminHeroVideosState(): Promise<AdminHeroVideosState>
       maxSizeMb: settingsRes.maxSizeMb,
     }
   } catch (err) {
-    const schemaMissing = isHeroVideoSchemaMissingError(err)
     return {
       configured: true,
       authenticated: true,
       adminEmail: session.profile.email,
       adminRole: session.profile.role,
-      migrationPending: schemaMissing,
+      migrationPending: false,
       schemaError:
         err instanceof Error
           ? err.message
-          : 'Failed to load Hero Videos from Supabase.',
+          : 'Failed to load Hero Videos from MongoDB.',
       videos: [],
       maxActiveVideos: settingsRes.maxActiveVideos,
       maxSizeMb: settingsRes.maxSizeMb,
@@ -1052,9 +1084,8 @@ export async function adminCreateHeroVideoFn(input: {
 }): Promise<ActionResult<HeroVideo>> {
   return runAction(async () => {
     const parsed = createHeroVideoSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const created = await createHeroVideoAdmin(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const created = await createHeroVideoAdmin(parsed)
+    await logAdminActivity({
       action: 'hero_video.uploaded',
       entityType: 'hero_video',
       entityId: created.id,
@@ -1072,9 +1103,8 @@ export async function adminUpdateHeroVideoFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), data: updateHeroVideoSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateHeroVideoAdmin(supabase, parsed.id, parsed.data)
-    await logAdminActivity(supabase, {
+    const updated = await updateHeroVideoAdmin(parsed.id, parsed.data)
+    await logAdminActivity({
       action: 'hero_video.updated',
       entityType: 'hero_video',
       entityId: updated.id,
@@ -1092,8 +1122,7 @@ export async function adminReorderHeroVideosFn(input: {
     const parsed = z
       .object({ orderedIds: reorderIdsSchema })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await reorderHeroVideosAdmin(supabase, parsed.orderedIds)
+    await reorderHeroVideosAdmin(parsed.orderedIds)
     revalidateAllRoutes()
     return { ok: true }
   })
@@ -1106,9 +1135,8 @@ export async function adminDeleteHeroVideoFn(input: {
     const parsed = z
       .object({ id: z.string().uuid(), label: z.string().optional() })
       .parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    await deleteHeroVideoAdmin(supabase, parsed.id)
-    await logAdminActivity(supabase, {
+    await deleteHeroVideoAdmin(parsed.id)
+    await logAdminActivity({
       action: 'hero_video.deleted',
       entityType: 'hero_video',
       entityId: parsed.id,
@@ -1124,9 +1152,8 @@ export async function adminUpdateHeroVideoSettingsFn(input: {
 }): Promise<ActionResult<{ maxActiveVideos: number; maxSizeMb: number }>> {
   return runAction(async () => {
     const parsed = heroVideoSettingsSchema.parse(input.data)
-    const supabase = await createSupabaseServerClient()
-    const updated = await updateHeroVideoSettingsAdmin(supabase, parsed)
-    await logAdminActivity(supabase, {
+    const updated = await updateHeroVideoSettingsAdmin(parsed)
+    await logAdminActivity({
       action: 'hero_video.settings_updated',
       entityType: 'settings',
       entityId: 'default',
@@ -1136,4 +1163,3 @@ export async function adminUpdateHeroVideoSettingsFn(input: {
     return updated
   })
 }
-

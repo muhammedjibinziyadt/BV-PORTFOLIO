@@ -1,86 +1,100 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js'
-import type { AdminProfile, Database } from '@/types/database'
+import type { AdminProfile } from '@/types/database'
 import { adminSignInSchema, type AdminSignInInput } from '@/lib/schemas/auth'
-import { mapSupabaseError, ServiceError } from './errors'
+import {
+  clearAdminSessionCookie,
+  getAdminSessionCookie,
+  getMongoDb,
+  isMongoConfigured,
+  setAdminSessionCookie,
+  verifyPassword,
+} from '@/lib/mongodb'
+import { mapMongoError, ServiceError } from './errors'
+
+export interface AdminUser {
+  id: string
+  email: string
+}
 
 export interface AdminSession {
-  user: User
+  user: AdminUser
   profile: AdminProfile
 }
 
-/**
- * Verifies the currently authenticated Supabase user and confirms they hold
- * an active record in public.admin_profiles.
- */
-export async function getCurrentAdminSession(
-  supabase: SupabaseClient<Database>,
-): Promise<AdminSession | null> {
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-
-  if (authError || !user) {
-    return null
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('admin_profiles')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle()
-
-  if (profileError) {
-    throw mapSupabaseError(profileError, 'Failed to verify admin profile')
-  }
-
-  if (!profile) {
-    return null
-  }
-
-  return { user, profile }
+interface AdminProfileDoc extends AdminProfile {
+  username?: string
+  password_hash?: string
 }
 
-/**
- * Enforces authenticated admin privileges before any privileged operation.
- */
-export async function requireAdmin(
-  supabase: SupabaseClient<Database>,
-): Promise<AdminSession> {
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
+function toAdminProfile(doc: AdminProfileDoc): AdminProfile {
+  return {
+    id: doc.id,
+    user_id: doc.user_id,
+    email: doc.email,
+    role: doc.role,
+    created_at: doc.created_at,
+  }
+}
 
-  if (authError || !user) {
+export async function getCurrentAdminSession(): Promise<AdminSession | null> {
+  if (!isMongoConfigured()) return null
+  const token = await getAdminSessionCookie()
+  if (!token) return null
+
+  try {
+    const db = await getMongoDb()
+    const doc = await db
+      .collection<AdminProfileDoc>('admin_profiles')
+      .findOne({ user_id: token.uid }, { projection: { _id: 0 } })
+
+    if (!doc) return null
+    if (doc.role !== 'admin' && doc.role !== 'super_admin') return null
+
+    const profile = toAdminProfile(doc)
+    return {
+      user: { id: profile.user_id, email: profile.email },
+      profile,
+    }
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to verify admin profile')
+  }
+}
+
+export async function requireAdmin(): Promise<AdminSession> {
+  if (!isMongoConfigured()) {
+    throw new ServiceError(
+      'CONFIGURATION_ERROR',
+      'MongoDB is not configured.',
+    )
+  }
+
+  const token = await getAdminSessionCookie()
+  if (!token) {
     throw new ServiceError(
       'UNAUTHORIZED',
       'Authentication required to access admin resources.',
     )
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('admin_profiles')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle()
+  const db = await getMongoDb()
+  const doc = await db
+    .collection<AdminProfileDoc>('admin_profiles')
+    .findOne({ user_id: token.uid }, { projection: { _id: 0 } })
 
-  if (profileError) {
-    throw mapSupabaseError(profileError, 'Failed to verify admin privileges')
-  }
-
-  if (!profile) {
+  if (!doc || (doc.role !== 'admin' && doc.role !== 'super_admin')) {
     throw new ServiceError(
       'FORBIDDEN',
       'Your account does not have administrator privileges.',
     )
   }
 
-  return { user, profile }
+  const profile = toAdminProfile(doc)
+  return {
+    user: { id: profile.user_id, email: profile.email },
+    profile,
+  }
 }
 
 export async function signInAdmin(
-  supabase: SupabaseClient<Database>,
   input: AdminSignInInput,
 ): Promise<AdminSession> {
   const parsed = adminSignInSchema.safeParse(input)
@@ -92,45 +106,49 @@ export async function signInAdmin(
     )
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
-    password: parsed.data.password,
-  })
-
-  if (error || !data.user) {
-    throw new ServiceError(
-      'UNAUTHORIZED',
-      error?.message ?? 'Invalid email or password.',
+  const db = await getMongoDb()
+  const emailLower = parsed.data.email.trim().toLowerCase()
+  const doc = await db
+    .collection<AdminProfileDoc>('admin_profiles')
+    .findOne(
+      {
+        $or: [
+          { email: emailLower },
+          { username: emailLower.replace(/@betroverse\.com$/, '') },
+        ],
+      },
+      { projection: { _id: 0 } },
     )
+
+  if (!doc || !doc.password_hash) {
+    throw new ServiceError('UNAUTHORIZED', 'Invalid email or password.')
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('admin_profiles')
-    .select('*')
-    .eq('user_id', data.user.id)
-    .maybeSingle()
-
-  if (profileError) {
-    await supabase.auth.signOut()
-    throw mapSupabaseError(profileError, 'Failed to verify admin profile')
+  const valid = verifyPassword(parsed.data.password, doc.password_hash)
+  if (!valid) {
+    throw new ServiceError('UNAUTHORIZED', 'Invalid email or password.')
   }
 
-  if (!profile) {
-    await supabase.auth.signOut()
+  if (doc.role !== 'admin' && doc.role !== 'super_admin') {
     throw new ServiceError(
       'FORBIDDEN',
       'Access denied. This account is not registered as an administrator.',
     )
   }
 
-  return { user: data.user, profile }
+  await setAdminSessionCookie({
+    uid: doc.user_id,
+    email: doc.email,
+    role: doc.role,
+  })
+
+  const profile = toAdminProfile(doc)
+  return {
+    user: { id: profile.user_id, email: profile.email },
+    profile,
+  }
 }
 
-export async function signOutAdmin(
-  supabase: SupabaseClient<Database>,
-): Promise<void> {
-  const { error } = await supabase.auth.signOut()
-  if (error) {
-    throw new ServiceError('DATABASE_ERROR', error.message, error)
-  }
+export async function signOutAdmin(): Promise<void> {
+  await clearAdminSessionCookie()
 }

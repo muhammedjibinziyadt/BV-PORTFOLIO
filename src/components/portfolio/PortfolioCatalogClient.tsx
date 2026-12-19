@@ -459,12 +459,12 @@ export function PortfolioCatalogClient({
             <p className="text-base font-semibold text-[#0a0b0d]">
               {configured
                 ? 'No matching published projects found.'
-                : 'Supabase is not connected yet.'}
+                : 'MongoDB is not connected yet.'}
             </p>
             <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#6b7280]">
               {configured
                 ? 'Try clearing one of your active category, media type, or search filters.'
-                : 'Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to load live projects from Supabase.'}
+                : 'Configure MONGODB_URI to load live projects from MongoDB.'}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {activeFilterCount > 0 && (

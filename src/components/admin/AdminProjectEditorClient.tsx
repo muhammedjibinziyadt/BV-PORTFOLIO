@@ -38,8 +38,7 @@ import type { ParsedVideoEmbed } from '@/lib/media/videoEmbed'
 import {
   replaceProjectImageMedia,
   uploadAndAttachProjectImage,
-} from '@/lib/services/media.service'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+} from '@/lib/media/clientMediaActions'
 import type {
   Category,
   EmbedProvider,
@@ -208,10 +207,9 @@ export function AdminProjectEditorClient({
     setUploadProgress(5)
     setUploadStage('Starting upload...')
     try {
-      const supabase = createSupabaseBrowserClient()
       for (let i = 0; i < files.length; i += 1) {
         const file = files[i]
-        const uploaded = await uploadAndAttachProjectImage(supabase, {
+        const uploaded = await uploadAndAttachProjectImage({
           projectId: project.id,
           file,
           mediaRole: imageRole,
@@ -227,7 +225,7 @@ export function AdminProjectEditorClient({
         }
       }
       setImageCaption('')
-      notify('success', `${files.length} image(s) uploaded to Supabase Storage.`)
+      notify('success', `${files.length} image(s) uploaded to MongoDB GridFS.`)
       router.refresh()
     } catch (err) {
       notify(
@@ -254,16 +252,16 @@ export function AdminProjectEditorClient({
     setUploadProgress(10)
     setUploadStage('Replacing image...')
     try {
-      const supabase = createSupabaseBrowserClient()
-      await replaceProjectImageMedia(supabase, {
+      await replaceProjectImageMedia({
         mediaId,
+        projectId: project.id,
         file,
         onProgress: (percent, stage) => {
           setUploadProgress(percent)
           setUploadStage(stage)
         },
       })
-      notify('success', 'Image replaced in Supabase Storage.')
+      notify('success', 'Image replaced in MongoDB GridFS.')
       router.refresh()
     } catch (err) {
       notify(
@@ -713,7 +711,7 @@ export function AdminProjectEditorClient({
           <div className="rounded-xl border border-white/10 bg-[#12151c] p-6">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
               <ImagePlus className="h-4 w-4 text-[#00d26a]" />
-              <span>Upload Images (Supabase Storage)</span>
+              <span>Upload Images (MongoDB GridFS)</span>
             </h2>
             <p className="mt-1 text-xs text-neutral-400">
               Upload poster designs, branding assets, gallery shots, or
@@ -1084,7 +1082,7 @@ export function AdminProjectEditorClient({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete media item?"
-        description="This removes the media entry from the project (and deletes the image from Supabase Storage if hosted there)."
+        description="This removes the media entry from the project (and deletes the image from MongoDB GridFS if stored there)."
         confirmLabel="Delete Media"
         busy={Boolean(deleteTarget && busyMediaId === deleteTarget.id)}
         onConfirm={handleConfirmDeleteMedia}

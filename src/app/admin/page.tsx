@@ -219,8 +219,8 @@ export default async function AdminOverviewPage() {
           ) : (
             <div className="mt-6 rounded-xl border border-dashed border-white/10 p-8 text-center text-xs text-neutral-400">
               {configured
-                ? 'No projects in Supabase yet. Head to Projects to create your first case study.'
-                : 'Connect Supabase in .env.local or Vercel to display live project records.'}
+                ? 'No projects in MongoDB yet. Head to Projects to create your first case study.'
+                : 'Configure MONGODB_URI in .env.local or Vercel to display live project records.'}
             </div>
           )}
         </section>

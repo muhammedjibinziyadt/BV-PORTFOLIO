@@ -30,7 +30,7 @@ import {
 import { AdminShell } from '@/components/admin/AdminShell'
 import {
   computeFileSha256,
-  deleteHeroStoragePaths,
+  deleteHeroStoragePathsViaApi,
   extractVideoPosterBlob,
   formatFileSize,
   uploadHeroThumbnailToStorage,
@@ -47,7 +47,6 @@ import {
   adminUpdateHeroVideoSettingsFn,
   type AdminHeroVideosState,
 } from '@/lib/server/admin.functions'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { HeroVideo } from '@/types/database'
 
 export function AdminHeroVideosClient({
@@ -211,7 +210,6 @@ export function AdminHeroVideosClient({
     setUploadStage('Validating MP4 & checking duplicates...')
 
     const uploadedStoragePaths: string[] = []
-    const supabase = createSupabaseBrowserClient()
 
     try {
       validateHeroVideoFile(selectedVideoFile, maxSizeMbInput)
@@ -223,7 +221,6 @@ export function AdminHeroVideosClient({
       }
 
       const uploadedVideo = await uploadHeroVideoFileToStorage(
-        supabase,
         selectedVideoFile,
         {
           maxSizeMb: maxSizeMbInput,
@@ -243,7 +240,6 @@ export function AdminHeroVideosClient({
         setUploadProgress(88)
         setUploadStage('Uploading custom thumbnail...')
         const uploadedThumb = await uploadHeroThumbnailToStorage(
-          supabase,
           selectedThumbFile,
         )
         thumbStoragePath = uploadedThumb.storagePath
@@ -258,7 +254,6 @@ export function AdminHeroVideosClient({
             type: 'image/jpeg',
           })
           const uploadedThumb = await uploadHeroThumbnailToStorage(
-            supabase,
             autoThumbFile,
           )
           thumbStoragePath = uploadedThumb.storagePath
@@ -268,7 +263,7 @@ export function AdminHeroVideosClient({
       }
 
       setUploadProgress(95)
-      setUploadStage('Saving Hero video record to Supabase...')
+      setUploadStage('Saving Hero video record to MongoDB...')
 
       await unwrapAction(
         adminCreateHeroVideoFn({
@@ -299,7 +294,7 @@ export function AdminHeroVideosClient({
     } catch (err) {
       // Clean up orphan storage files if DB write failed
       if (uploadedStoragePaths.length > 0) {
-        await deleteHeroStoragePaths(supabase, uploadedStoragePaths).catch(
+        await deleteHeroStoragePathsViaApi(uploadedStoragePaths).catch(
           () => undefined,
         )
       }
@@ -390,8 +385,7 @@ export function AdminHeroVideosClient({
     if (!file) return
     setUploadingEditThumb(true)
     try {
-      const supabase = createSupabaseBrowserClient()
-      const uploaded = await uploadHeroThumbnailToStorage(supabase, file)
+      const uploaded = await uploadHeroThumbnailToStorage(file)
       setEditThumbUrl(uploaded.publicUrl)
       setEditThumbPath(uploaded.storagePath)
       notify('success', 'New thumbnail uploaded. Click Save Changes to apply.')
@@ -479,7 +473,7 @@ export function AdminHeroVideosClient({
           </h1>
           <p className="mt-1 text-xs text-neutral-400">
             Upload compressed MP4 (H.264) vertical showcase videos directly to
-            Supabase Storage for the homepage Hero Showcase.
+            MongoDB GridFS for the homepage Hero Showcase.
           </p>
         </div>
 
@@ -492,36 +486,22 @@ export function AdminHeroVideosClient({
         </Link>
       </div>
 
-      {(migrationPending || schemaError) && (
+      {schemaError && (
         <div
           role="alert"
           className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-5 text-xs text-amber-100"
         >
           <p className="font-semibold text-amber-300">
-            {migrationPending
-              ? 'Supabase Migration Required (0009_hero_videos_and_storage.sql)'
-              : 'Database Error Loading Hero Videos'}
+            Database Error Loading Hero Videos
           </p>
           <p className="mt-1.5 text-amber-100/90">
-            {migrationPending ? (
-              <>
-                Run{' '}
-                <code>supabase/migrations/0009_hero_videos_and_storage.sql</code>{' '}
-                (or updated <code>supabase/full_setup.sql</code>) in your
-                Supabase SQL Editor to create the <code>hero_videos</code> table
-                and <code>hero-videos</code> storage bucket, then click Re-check
-                Database.
-              </>
-            ) : (
-              'Could not load Hero videos cleanly from Supabase.'
-            )}
+            Could not load Hero videos cleanly from MongoDB. Check your{' '}
+            <code>MONGODB_URI</code> connection string and click Re-check Database.
           </p>
-          {schemaError && (
-            <p className="mt-2 rounded-lg bg-black/40 px-3 py-2 font-mono text-[11px] text-amber-200">
-              {schemaError}
-            </p>
-          )}
-          <div className="mt-3">
+          <p className="mt-2 rounded-lg bg-black/40 px-3 py-2 font-mono text-[11px] text-amber-200">
+            {schemaError}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => router.refresh()}
@@ -814,7 +794,7 @@ export function AdminHeroVideosClient({
                           </div>
                           <p className="mt-1 text-[11px] text-neutral-400">
                             {formatFileSize(video.file_size_bytes)} &bull; Order{' '}
-                            #{video.display_order + 1} &bull; Stored in Supabase
+                            #{video.display_order + 1} &bull; Stored in MongoDB GridFS
                           </p>
                         </div>
                       </div>
@@ -1010,7 +990,7 @@ export function AdminHeroVideosClient({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Hero Video"
-        description={`Delete "${deleteTarget?.title ?? 'this video'}"? This permanently removes both the MP4 file and its thumbnail from Supabase Storage.`}
+        description={`Delete "${deleteTarget?.title ?? 'this video'}"? This permanently removes both the MP4 file and its thumbnail from MongoDB GridFS.`}
         confirmLabel="Delete Video"
         busy={Boolean(deleteTarget && busyId === deleteTarget.id)}
         onConfirm={handleConfirmDelete}

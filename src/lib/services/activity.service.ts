@@ -1,26 +1,25 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto'
 import type {
   ActivityEntityType,
   AdminActivityLog,
-  Database,
   Json,
 } from '@/types/database'
+import { getMongoDb } from '@/lib/mongodb'
 import { requireAdmin } from './auth.service'
-import { mapSupabaseError } from './errors'
+import { mapMongoError } from './errors'
 
-export async function logAdminActivity(
-  supabase: SupabaseClient<Database>,
-  params: {
-    action: string
-    entityType: ActivityEntityType
-    entityId?: string | null
-    entityLabel: string
-    metadata?: Record<string, unknown>
-  },
-): Promise<void> {
+export async function logAdminActivity(params: {
+  action: string
+  entityType: ActivityEntityType
+  entityId?: string | null
+  entityLabel: string
+  metadata?: Record<string, unknown>
+}): Promise<void> {
   try {
-    const session = await requireAdmin(supabase)
-    await supabase.from('admin_activity_logs').insert({
+    const session = await requireAdmin()
+    const db = await getMongoDb()
+    const doc: AdminActivityLog = {
+      id: crypto.randomUUID(),
       actor_user_id: session.user.id,
       actor_email: session.profile.email,
       action: params.action,
@@ -28,27 +27,27 @@ export async function logAdminActivity(
       entity_id: params.entityId ?? null,
       entity_label: params.entityLabel,
       metadata: (params.metadata ?? {}) as Json,
-    })
+      created_at: new Date().toISOString(),
+    }
+    await db.collection<AdminActivityLog>('admin_activity_logs').insertOne({ ...doc })
   } catch {
     // Audit logging should never block the primary CMS mutation
   }
 }
 
 export async function listRecentAdminActivity(
-  supabase: SupabaseClient<Database>,
   limit = 15,
 ): Promise<AdminActivityLog[]> {
-  await requireAdmin(supabase)
-
-  const { data, error } = await supabase
-    .from('admin_activity_logs')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(limit)
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to load recent admin activity')
+  await requireAdmin()
+  try {
+    const db = await getMongoDb()
+    return await db
+      .collection<AdminActivityLog>('admin_activity_logs')
+      .find({}, { projection: { _id: 0 } })
+      .sort({ created_at: -1 })
+      .limit(limit)
+      .toArray()
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load recent admin activity')
   }
-
-  return data ?? []
 }

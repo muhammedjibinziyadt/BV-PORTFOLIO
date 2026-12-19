@@ -47,38 +47,23 @@ function mapCodeToHttpStatus(code: ServiceErrorCode): number {
   }
 }
 
-export function mapSupabaseError(
-  error: { code?: string; message: string; details?: string | null },
+export function mapMongoError(
+  error: unknown,
   fallbackMessage = 'Database operation failed',
 ): ServiceError {
-  if (error.code === '23505') {
-    return new ServiceError(
-      'CONFLICT',
-      'A record with this unique value already exists.',
-      error,
-    )
+  if (error instanceof ServiceError) return error
+  if (error && typeof error === 'object') {
+    const err = error as { code?: unknown; message?: unknown }
+    if (err.code === 11000) {
+      return new ServiceError(
+        'CONFLICT',
+        'A record with this unique value already exists.',
+        error,
+      )
+    }
+    if (typeof err.message === 'string' && err.message.trim().length > 0) {
+      return new ServiceError('DATABASE_ERROR', err.message, error)
+    }
   }
-  if (error.code === '23503') {
-    return new ServiceError(
-      'VALIDATION_ERROR',
-      'Referenced record does not exist.',
-      error,
-    )
-  }
-  if (error.code === 'PGRST116') {
-    return new ServiceError('NOT_FOUND', 'Requested record was not found.', error)
-  }
-  if (error.code === '42501') {
-    return new ServiceError(
-      'FORBIDDEN',
-      'You do not have permission to perform this action.',
-      error,
-    )
-  }
-
-  return new ServiceError(
-    'DATABASE_ERROR',
-    error.message || fallbackMessage,
-    error,
-  )
+  return new ServiceError('DATABASE_ERROR', fallbackMessage, error)
 }

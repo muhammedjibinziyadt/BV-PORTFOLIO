@@ -1,11 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database } from '@/types/database'
 import { ServiceError } from '@/lib/services/errors'
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   type AllowedImageMimeType,
   MAX_IMAGE_FILE_SIZE_BYTES,
   sanitizeImageFileName,
+  uploadBlobToGridFS,
 } from './imageStorage'
 
 export const HERO_VIDEOS_BUCKET = 'hero-videos'
@@ -191,12 +190,7 @@ export async function extractVideoPosterBlob(file: File): Promise<Blob | null> {
   }
 }
 
-/**
- * Uploads MP4 to Supabase Storage bucket `hero-videos` with real XHR upload progress
- * when running in browser, or falls back cleanly to standard SDK upload.
- */
 export async function uploadHeroVideoFileToStorage(
-  supabase: SupabaseClient<Database>,
   file: File,
   options: {
     maxSizeMb: number
@@ -210,148 +204,60 @@ export async function uploadHeroVideoFileToStorage(
   const uniquePrefix = `${Date.now()}-${fileHash.slice(0, 8)}`
   const storagePath = `videos/${uniquePrefix}-${sanitizeMp4FileName(file.name)}`
 
-  options.onProgress?.(10, 'Uploading MP4 to Supabase Storage')
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  const {
-    data: { session },
-  } = await supabase.auth.getSession()
-
-  if (
-    typeof XMLHttpRequest !== 'undefined' &&
-    supabaseUrl &&
-    anonKey &&
-    session?.access_token
-  ) {
-    const encodedPath = storagePath
-      .split('/')
-      .map((seg) => encodeURIComponent(seg))
-      .join('/')
-    const endpoint = `${supabaseUrl}/storage/v1/object/${HERO_VIDEOS_BUCKET}/${encodedPath}`
-
-    await new Promise<void>((resolve, reject) => {
-      const xhr = new XMLHttpRequest()
-      xhr.open('POST', endpoint, true)
-      xhr.setRequestHeader('Authorization', `Bearer ${session.access_token}`)
-      xhr.setRequestHeader('apikey', anonKey)
-      xhr.setRequestHeader('x-upsert', 'false')
-      xhr.setRequestHeader('cache-control', '31536000')
-      xhr.setRequestHeader('Content-Type', 'video/mp4')
-
-      xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable && ev.total > 0) {
-          const pct = Math.min(85, 10 + Math.round((ev.loaded / ev.total) * 75))
-          options.onProgress?.(
-            pct,
-            `Uploading video (${formatFileSize(ev.loaded)} / ${formatFileSize(ev.total)})`,
-          )
-        }
-      }
-
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) {
-          resolve()
-        } else {
-          let message = `Upload failed with status ${xhr.status}`
-          try {
-            const parsed = JSON.parse(xhr.responseText)
-            if (parsed?.message) message = parsed.message
-            else if (parsed?.error) message = parsed.error
-          } catch {}
-          reject(new ServiceError('STORAGE_ERROR', message))
-        }
-      }
-
-      xhr.onerror = () => {
-        reject(new ServiceError('STORAGE_ERROR', 'Network error uploading video.'))
-      }
-
-      xhr.send(file)
-    })
-  } else {
-    const { error: uploadError } = await supabase.storage
-      .from(HERO_VIDEOS_BUCKET)
-      .upload(storagePath, file, {
-        contentType: 'video/mp4',
-        cacheControl: '31536000',
-        upsert: false,
-      })
-
-    if (uploadError) {
-      throw new ServiceError(
-        'STORAGE_ERROR',
-        `Failed to upload video to storage: ${uploadError.message}`,
-        uploadError,
-      )
-    }
-  }
-
-  const { data } = supabase.storage
-    .from(HERO_VIDEOS_BUCKET)
-    .getPublicUrl(storagePath)
+  const uploaded = await uploadBlobToGridFS({
+    bucket: HERO_VIDEOS_BUCKET,
+    storagePath,
+    file,
+    fileName: file.name,
+    mimeType: 'video/mp4',
+    fileHash,
+    onProgress: options.onProgress,
+    stageLabel: 'Uploading MP4 to MongoDB GridFS',
+  })
 
   return {
-    storagePath,
-    publicUrl: data.publicUrl,
+    storagePath: uploaded.storagePath,
+    publicUrl: uploaded.publicUrl,
     mimeType: 'video/mp4',
-    fileSize: file.size,
-    fileHash,
+    fileSize: uploaded.fileSize,
+    fileHash: uploaded.fileHash || fileHash,
   }
 }
 
 export async function uploadHeroThumbnailToStorage(
-  supabase: SupabaseClient<Database>,
   file: File,
 ): Promise<UploadedHeroThumbnailResult> {
   validateHeroThumbnailFile(file)
   const uniquePrefix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const storagePath = `thumbnails/${uniquePrefix}-${sanitizeImageFileName(file.name)}`
 
-  const { error: uploadError } = await supabase.storage
-    .from(HERO_VIDEOS_BUCKET)
-    .upload(storagePath, file, {
-      contentType: file.type,
-      cacheControl: '31536000',
-      upsert: false,
-    })
-
-  if (uploadError) {
-    throw new ServiceError(
-      'STORAGE_ERROR',
-      `Failed to upload thumbnail to storage: ${uploadError.message}`,
-      uploadError,
-    )
-  }
-
-  const { data } = supabase.storage
-    .from(HERO_VIDEOS_BUCKET)
-    .getPublicUrl(storagePath)
+  const uploaded = await uploadBlobToGridFS({
+    bucket: HERO_VIDEOS_BUCKET,
+    storagePath,
+    file,
+    fileName: file.name,
+    mimeType: file.type,
+    stageLabel: 'Uploading thumbnail to MongoDB GridFS',
+  })
 
   return {
-    storagePath,
-    publicUrl: data.publicUrl,
+    storagePath: uploaded.storagePath,
+    publicUrl: uploaded.publicUrl,
   }
 }
 
-export async function deleteHeroStoragePaths(
-  supabase: SupabaseClient<Database>,
+export async function deleteHeroStoragePathsViaApi(
   paths: Array<string | null | undefined>,
 ): Promise<void> {
   const cleanPaths = paths.filter(
     (p): p is string => typeof p === 'string' && p.trim().length > 0,
   )
-  if (cleanPaths.length === 0) return
-
-  const { error } = await supabase.storage
-    .from(HERO_VIDEOS_BUCKET)
-    .remove(cleanPaths)
-
-  if (error) {
-    throw new ServiceError(
-      'STORAGE_ERROR',
-      `Failed to delete hero asset from storage: ${error.message}`,
-      error,
-    )
-  }
+  await Promise.all(
+    cleanPaths.map((p) =>
+      fetch(
+        `/api/admin/upload?bucket=${encodeURIComponent(HERO_VIDEOS_BUCKET)}&path=${encodeURIComponent(p)}`,
+        { method: 'DELETE' },
+      ).catch(() => undefined),
+    ),
+  )
 }

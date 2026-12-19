@@ -151,7 +151,7 @@ export default async function HomePage() {
                   <span className="text-xs text-[#6b7280]">
                     {configured
                       ? 'Add active categories in the Admin Studio to enable dynamic discipline filters.'
-                      : 'Connect Supabase (.env.local / Vercel env) to load live agency categories and projects.'}
+                      : 'Configure MONGODB_URI (.env.local / Vercel env) to load live agency categories and projects.'}
                   </span>
                 )}
               </div>
@@ -349,7 +349,7 @@ export default async function HomePage() {
                 <p className="mt-1.5 text-xs text-[#6b7280]">
                   {configured
                     ? 'Sign in to the Admin Studio to publish your first project.'
-                    : 'Add your Supabase credentials in .env.local or Vercel and publish projects from /admin.'}
+                    : 'Add your MONGODB_URI in .env.local or Vercel and publish projects from /admin.'}
                 </p>
                 <Link
                   href="/admin"

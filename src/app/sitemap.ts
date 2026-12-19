@@ -5,7 +5,7 @@ import {
   listPublicClientsWithStats,
   listPublishedProjects,
 } from '@/lib/services'
-import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase'
+import { isMongoConfigured } from '@/lib/mongodb'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,17 +29,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ]
 
-  if (isSupabaseConfigured()) {
+  if (isMongoConfigured()) {
     try {
-      const supabase = await createSupabaseServerClient()
       const [projects, categories, clients] = await Promise.all([
-        listPublishedProjects(supabase, {
+        listPublishedProjects({
           sort: 'latest',
           limit: 100,
           offset: 0,
         }),
-        listActiveCategories(supabase),
-        listPublicClientsWithStats(supabase),
+        listActiveCategories(),
+        listPublicClientsWithStats(),
       ])
 
       for (const client of clients) {
@@ -69,7 +68,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         })
       }
     } catch {
-      // Serve static fallback URLs if Supabase query is unavailable
+      // Serve static fallback URLs if MongoDB query is unavailable
     }
   }
 

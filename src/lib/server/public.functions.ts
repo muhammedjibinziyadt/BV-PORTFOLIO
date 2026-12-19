@@ -8,7 +8,7 @@ import type {
   ProjectWithRelations,
   SiteSettings,
 } from '@/types/database'
-import { createSupabaseServerClient, isSupabaseConfigured } from '@/lib/supabase'
+import { isMongoConfigured } from '@/lib/mongodb'
 import {
   DEFAULT_SITE_SETTINGS,
   getCurrentAdminSession,
@@ -87,7 +87,7 @@ export interface ClientDetailData {
 }
 
 export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       siteSettings: DEFAULT_SITE_SETTINGS,
@@ -97,11 +97,10 @@ export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
     const [siteSettings, clients, featuredVideos] = await Promise.all([
-      getSiteSettings(supabase),
-      listPublicClientsWithStats(supabase),
-      listFeaturedClientVideos(supabase, 16),
+      getSiteSettings(),
+      listPublicClientsWithStats(),
+      listFeaturedClientVideos(16),
     ])
 
     return {
@@ -123,9 +122,9 @@ export async function fetchClientsShowcaseData(): Promise<ClientsShowcaseData> {
 export async function fetchClientPortfolioData(input: {
   slug: string
 }): Promise<ClientDetailData> {
-  if (!isSupabaseConfigured() || !input.slug) {
+  if (!isMongoConfigured() || !input.slug) {
     return {
-      configured: isSupabaseConfigured(),
+      configured: isMongoConfigured(),
       siteSettings: DEFAULT_SITE_SETTINGS,
       client: null,
       projects: [],
@@ -136,10 +135,9 @@ export async function fetchClientPortfolioData(input: {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
     const [siteSettings, portfolio] = await Promise.all([
-      getSiteSettings(supabase),
-      getPublicClientPortfolio(supabase, input.slug),
+      getSiteSettings(),
+      getPublicClientPortfolio(input.slug),
     ])
 
     if (!portfolio) {
@@ -177,17 +175,16 @@ export async function fetchClientPortfolioData(input: {
 }
 
 export async function fetchSiteSettingsFn(): Promise<SiteSettings> {
-  if (!isSupabaseConfigured()) return DEFAULT_SITE_SETTINGS
+  if (!isMongoConfigured()) return DEFAULT_SITE_SETTINGS
   try {
-    const supabase = await createSupabaseServerClient()
-    return await getSiteSettings(supabase)
+    return await getSiteSettings()
   } catch {
     return DEFAULT_SITE_SETTINGS
   }
 }
 
 export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       siteSettings: DEFAULT_SITE_SETTINGS,
@@ -200,8 +197,7 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
-    const siteSettings = await getSiteSettings(supabase)
+    const siteSettings = await getSiteSettings()
     const maxHeroActive = siteSettings.hero_max_active_videos ?? 5
     const [
       categories,
@@ -210,16 +206,16 @@ export async function fetchShowcaseHomeData(): Promise<ShowcaseHomeData> {
       showcaseVideos,
       heroVideos,
     ] = await Promise.all([
-      listActiveCategories(supabase),
-      listFeaturedProjects(supabase, 6),
-      listPublishedProjects(supabase, {
+      listActiveCategories(),
+      listFeaturedProjects(6),
+      listPublishedProjects({
         sortBy: 'display_order',
         sortOrder: 'asc',
         limit: 18,
         offset: 0,
       }),
-      listPublishedShowcaseVideos(supabase, 15),
-      listActiveHeroVideosPublic(supabase, maxHeroActive),
+      listPublishedShowcaseVideos(15),
+      listActiveHeroVideosPublic(maxHeroActive),
     ])
 
     return {
@@ -249,7 +245,7 @@ export async function fetchPortfolioPageData(input?: {
 }): Promise<PortfolioPageData> {
   const data = portfolioQueryValidator.parse(input?.data ?? {})
 
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       configured: false,
       siteSettings: DEFAULT_SITE_SETTINGS,
@@ -262,12 +258,11 @@ export async function fetchPortfolioPageData(input?: {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
     const [siteSettings, categories, paginated, showcaseVideos] =
       await Promise.all([
-        getSiteSettings(supabase),
-        listActiveCategories(supabase),
-        queryPublishedProjectsPaginated(supabase, {
+        getSiteSettings(),
+        listActiveCategories(),
+        queryPublishedProjectsPaginated({
           categorySlug: data.categorySlug,
           mediaType: data.mediaType ?? 'all',
           search: data.search,
@@ -276,7 +271,7 @@ export async function fetchPortfolioPageData(input?: {
           limit: data.limit ?? PORTFOLIO_PAGE_SIZE,
           offset: data.offset ?? 0,
         }),
-        listPublishedShowcaseVideos(supabase, 15),
+        listPublishedShowcaseVideos(15),
       ])
 
     return {
@@ -306,7 +301,7 @@ export async function fetchMorePortfolioProjects(input: {
 }): Promise<PaginatedProjectsResult> {
   const data = portfolioQueryValidator.parse(input?.data ?? {})
 
-  if (!isSupabaseConfigured()) {
+  if (!isMongoConfigured()) {
     return {
       items: [],
       totalCount: 0,
@@ -317,8 +312,7 @@ export async function fetchMorePortfolioProjects(input: {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
-    return await queryPublishedProjectsPaginated(supabase, {
+    return await queryPublishedProjectsPaginated({
       categorySlug: data.categorySlug,
       mediaType: data.mediaType ?? 'all',
       search: data.search,
@@ -344,9 +338,9 @@ export async function fetchProjectDetailData(input: {
   const slug = String(input?.data?.slug ?? '')
   const preview = Boolean(input?.data?.preview)
 
-  if (!isSupabaseConfigured() || !slug) {
+  if (!isMongoConfigured() || !slug) {
     return {
-      configured: isSupabaseConfigured(),
+      configured: isMongoConfigured(),
       siteSettings: DEFAULT_SITE_SETTINGS,
       isAdminPreview: false,
       project: null,
@@ -355,22 +349,21 @@ export async function fetchProjectDetailData(input: {
   }
 
   try {
-    const supabase = await createSupabaseServerClient()
-    const siteSettings = await getSiteSettings(supabase)
+    const siteSettings = await getSiteSettings()
 
     let isAdminPreview = false
     let project: ProjectWithRelations | null = null
 
     if (preview) {
-      const adminSession = await getCurrentAdminSession(supabase)
+      const adminSession = await getCurrentAdminSession()
       if (adminSession) {
         isAdminPreview = true
-        project = await getProjectBySlugForAdminPreview(supabase, slug)
+        project = await getProjectBySlugForAdminPreview(slug)
       }
     }
 
     if (!project) {
-      project = await getPublishedProjectBySlug(supabase, slug)
+      project = await getPublishedProjectBySlug(slug)
     }
 
     if (!project) {
@@ -383,7 +376,7 @@ export async function fetchProjectDetailData(input: {
       }
     }
 
-    const candidates = await listPublishedProjects(supabase, {
+    const candidates = await listPublishedProjects({
       categoryId: project.category_id ?? undefined,
       limit: 4,
       offset: 0,

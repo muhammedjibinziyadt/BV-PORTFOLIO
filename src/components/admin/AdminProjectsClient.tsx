@@ -631,7 +631,7 @@ export function AdminProjectsClient({
           <div className="p-12 text-center text-xs text-neutral-400">
             {configured
               ? 'No projects match your current filters.'
-              : 'Connect Supabase in .env to view and manage projects.'}
+              : 'Configure MONGODB_URI in .env.local to view and manage projects.'}
           </div>
         )}
       </div>

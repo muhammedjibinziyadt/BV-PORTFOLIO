@@ -1,9 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import type {
-  Category,
-  CategoryWithProjectCount,
-  Database,
-} from '@/types/database'
+import crypto from 'node:crypto'
+import type { Category, CategoryWithProjectCount } from '@/types/database'
 import {
   createCategorySchema,
   reorderIdsSchema,
@@ -14,107 +10,94 @@ import {
 } from '@/lib/schemas/category'
 import { uuidSchema } from '@/lib/schemas/url'
 import { slugify } from '@/utils/slug'
+import { getMongoDb } from '@/lib/mongodb'
 import { requireAdmin } from './auth.service'
-import { mapSupabaseError, ServiceError } from './errors'
+import { mapMongoError, ServiceError } from './errors'
 
-export async function listActiveCategories(
-  supabase: SupabaseClient<Database>,
-): Promise<Category[]> {
-  const { data, error } = await supabase
-    .from('categories')
-    .select('*')
-    .eq('status', 'active')
-    .order('display_order', { ascending: true })
-    .order('created_at', { ascending: true })
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to fetch active categories')
+export async function listActiveCategories(): Promise<Category[]> {
+  try {
+    const db = await getMongoDb()
+    return await db
+      .collection<Category>('categories')
+      .find({ status: 'active' }, { projection: { _id: 0 } })
+      .sort({ display_order: 1, created_at: 1 })
+      .toArray()
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to fetch active categories')
   }
-
-  return data ?? []
 }
 
-export async function listAllCategories(
-  supabase: SupabaseClient<Database>,
-): Promise<Category[]> {
-  await requireAdmin(supabase)
-
-  const { data, error } = await supabase
-    .from('categories')
-    .select('*')
-    .order('display_order', { ascending: true })
-    .order('created_at', { ascending: true })
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to fetch categories')
+export async function listAllCategories(): Promise<Category[]> {
+  await requireAdmin()
+  try {
+    const db = await getMongoDb()
+    return await db
+      .collection<Category>('categories')
+      .find({}, { projection: { _id: 0 } })
+      .sort({ display_order: 1, created_at: 1 })
+      .toArray()
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to fetch categories')
   }
-
-  return data ?? []
 }
 
-export async function listAllCategoriesWithCounts(
-  supabase: SupabaseClient<Database>,
-): Promise<CategoryWithProjectCount[]> {
-  await requireAdmin(supabase)
-
-  const [{ data: categories, error: catError }, { data: projects, error: projError }] =
-    await Promise.all([
-      supabase
-        .from('categories')
-        .select('*')
-        .order('display_order', { ascending: true })
-        .order('created_at', { ascending: true }),
-      supabase.from('projects').select('id, category_id'),
+export async function listAllCategoriesWithCounts(): Promise<
+  CategoryWithProjectCount[]
+> {
+  await requireAdmin()
+  try {
+    const db = await getMongoDb()
+    const [categories, projects] = await Promise.all([
+      db
+        .collection<Category>('categories')
+        .find({}, { projection: { _id: 0 } })
+        .sort({ display_order: 1, created_at: 1 })
+        .toArray(),
+      db
+        .collection<{ id: string; category_id?: string | null }>('projects')
+        .find({}, { projection: { _id: 0, id: 1, category_id: 1 } })
+        .toArray(),
     ])
 
-  if (catError) {
-    throw mapSupabaseError(catError, 'Failed to fetch categories')
-  }
-  if (projError) {
-    throw mapSupabaseError(projError, 'Failed to count category relationships')
-  }
-
-  const counts = new Map<string, number>()
-  for (const p of projects ?? []) {
-    if (p.category_id) {
-      counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1)
+    const counts = new Map<string, number>()
+    for (const p of projects) {
+      if (p.category_id) {
+        counts.set(p.category_id, (counts.get(p.category_id) ?? 0) + 1)
+      }
     }
-  }
 
-  return (categories ?? []).map((cat) => ({
-    ...cat,
-    project_count: counts.get(cat.id) ?? 0,
-  }))
+    return categories.map((cat) => ({
+      ...cat,
+      project_count: counts.get(cat.id) ?? 0,
+    }))
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to count category relationships')
+  }
 }
 
-export async function getCategoryBySlug(
-  supabase: SupabaseClient<Database>,
-  slug: string,
-): Promise<Category | null> {
+export async function getCategoryBySlug(slug: string): Promise<Category | null> {
   const parsedSlug = slugSchema.safeParse(slug)
   if (!parsedSlug.success) {
     throw new ServiceError('VALIDATION_ERROR', 'Invalid category slug.')
   }
 
-  const { data, error } = await supabase
-    .from('categories')
-    .select('*')
-    .eq('slug', parsedSlug.data)
-    .eq('status', 'active')
-    .maybeSingle()
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to load category')
+  try {
+    const db = await getMongoDb()
+    return await db
+      .collection<Category>('categories')
+      .findOne(
+        { slug: parsedSlug.data, status: 'active' },
+        { projection: { _id: 0 } },
+      )
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to load category')
   }
-
-  return data
 }
 
 export async function createCategory(
-  supabase: SupabaseClient<Database>,
   input: CreateCategoryInput,
 ): Promise<Category> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   const parsed = createCategorySchema.safeParse(input)
   if (!parsed.success) {
@@ -134,31 +117,30 @@ export async function createCategory(
     )
   }
 
-  const { data, error } = await supabase
-    .from('categories')
-    .insert({
-      name: parsed.data.name,
-      slug: slugCheck.data,
-      description: parsed.data.description ?? null,
-      display_order: parsed.data.display_order,
-      status: parsed.data.status,
-    })
-    .select('*')
-    .single()
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to create category')
+  const doc: Category = {
+    id: crypto.randomUUID(),
+    name: parsed.data.name,
+    slug: slugCheck.data,
+    description: parsed.data.description ?? null,
+    display_order: parsed.data.display_order,
+    status: parsed.data.status,
+    created_at: new Date().toISOString(),
   }
 
-  return data
+  try {
+    const db = await getMongoDb()
+    await db.collection<Category>('categories').insertOne({ ...doc })
+    return doc
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to create category')
+  }
 }
 
 export async function updateCategory(
-  supabase: SupabaseClient<Database>,
   id: string,
   input: UpdateCategoryInput,
 ): Promise<Category> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   const idCheck = uuidSchema.safeParse(id)
   if (!idCheck.success) {
@@ -174,37 +156,40 @@ export async function updateCategory(
     )
   }
 
-  const { data, error } = await supabase
-    .from('categories')
-    .update({
-      ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
-      ...(parsed.data.slug !== undefined ? { slug: parsed.data.slug } : {}),
-      ...(parsed.data.description !== undefined
-        ? { description: parsed.data.description }
-        : {}),
-      ...(parsed.data.display_order !== undefined
-        ? { display_order: parsed.data.display_order }
-        : {}),
-      ...(parsed.data.status !== undefined
-        ? { status: parsed.data.status }
-        : {}),
-    })
-    .eq('id', id)
-    .select('*')
-    .single()
-
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to update category')
+  const updates: Partial<Category> = {
+    ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+    ...(parsed.data.slug !== undefined ? { slug: parsed.data.slug } : {}),
+    ...(parsed.data.description !== undefined
+      ? { description: parsed.data.description }
+      : {}),
+    ...(parsed.data.display_order !== undefined
+      ? { display_order: parsed.data.display_order }
+      : {}),
+    ...(parsed.data.status !== undefined
+      ? { status: parsed.data.status }
+      : {}),
   }
 
-  return data
+  try {
+    const db = await getMongoDb()
+    const updated = await db
+      .collection<Category>('categories')
+      .findOneAndUpdate(
+        { id },
+        { $set: updates },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      )
+    if (!updated) {
+      throw new ServiceError('NOT_FOUND', 'Category not found.')
+    }
+    return updated
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to update category')
+  }
 }
 
-export async function reorderCategories(
-  supabase: SupabaseClient<Database>,
-  orderedIds: string[],
-): Promise<void> {
-  await requireAdmin(supabase)
+export async function reorderCategories(orderedIds: string[]): Promise<void> {
+  await requireAdmin()
 
   const parsed = reorderIdsSchema.safeParse(orderedIds)
   if (!parsed.success) {
@@ -215,62 +200,55 @@ export async function reorderCategories(
     )
   }
 
-  for (let index = 0; index < parsed.data.length; index += 1) {
-    const categoryId = parsed.data[index]
-    const { error } = await supabase
-      .from('categories')
-      .update({ display_order: index })
-      .eq('id', categoryId)
-
-    if (error) {
-      throw mapSupabaseError(error, 'Failed to reorder categories')
-    }
+  try {
+    const db = await getMongoDb()
+    await Promise.all(
+      parsed.data.map((categoryId, index) =>
+        db
+          .collection<Category>('categories')
+          .updateOne({ id: categoryId }, { $set: { display_order: index } }),
+      ),
+    )
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to reorder categories')
   }
 }
 
 export async function deleteCategory(
-  supabase: SupabaseClient<Database>,
   id: string,
   options: { detachProjects?: boolean } = {},
 ): Promise<void> {
-  await requireAdmin(supabase)
+  await requireAdmin()
 
   const idCheck = uuidSchema.safeParse(id)
   if (!idCheck.success) {
     throw new ServiceError('VALIDATION_ERROR', 'Invalid category ID.')
   }
 
-  const { count, error: countError } = await supabase
-    .from('projects')
-    .select('id', { count: 'exact', head: true })
-    .eq('category_id', id)
+  try {
+    const db = await getMongoDb()
+    const count = await db
+      .collection('projects')
+      .countDocuments({ category_id: id })
 
-  if (countError) {
-    throw mapSupabaseError(countError, 'Failed to validate category relationships')
-  }
-
-  const linkedCount = count ?? 0
-  if (linkedCount > 0 && !options.detachProjects) {
-    throw new ServiceError(
-      'CONFLICT',
-      `Cannot delete category because ${linkedCount} project(s) are assigned to it. Reassign those projects or confirm detaching them first.`,
-      { linkedProjectCount: linkedCount },
-    )
-  }
-
-  if (linkedCount > 0 && options.detachProjects) {
-    const { error: detachError } = await supabase
-      .from('projects')
-      .update({ category_id: null })
-      .eq('category_id', id)
-
-    if (detachError) {
-      throw mapSupabaseError(detachError, 'Failed to detach projects from category')
+    if (count > 0 && !options.detachProjects) {
+      throw new ServiceError(
+        'CONFLICT',
+        `Cannot delete this category because ${count} project(s) still reference it. Reassign them or pass detachProjects=true.`,
+      )
     }
-  }
 
-  const { error } = await supabase.from('categories').delete().eq('id', id)
-  if (error) {
-    throw mapSupabaseError(error, 'Failed to delete category')
+    if (count > 0 && options.detachProjects) {
+      await db
+        .collection('projects')
+        .updateMany({ category_id: id }, { $set: { category_id: null } })
+    }
+
+    const res = await db.collection('categories').deleteOne({ id })
+    if (res.deletedCount === 0) {
+      throw new ServiceError('NOT_FOUND', 'Category not found.')
+    }
+  } catch (err) {
+    throw mapMongoError(err, 'Failed to delete category')
   }
 }

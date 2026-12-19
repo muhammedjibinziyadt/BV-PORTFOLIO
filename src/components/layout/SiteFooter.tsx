@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
-import { DEFAULT_SITE_SETTINGS } from '@/lib/services/settings.service'
+import { DEFAULT_SITE_SETTINGS } from '@/lib/constants/siteSettings'
 import type { SiteSettings } from '@/types/database'
 
 export function SiteFooter({

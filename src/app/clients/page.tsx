@@ -196,13 +196,13 @@ export default async function ClientsShowcasePage() {
           <div className="mt-14 rounded-[28px] border border-dashed border-black/15 bg-white p-14 text-center">
             <p className="text-base font-semibold text-[#0a0b0d]">
               {configured
-                ? 'No client records found in Supabase yet.'
-                : 'Supabase is not connected yet.'}
+                ? 'No client records found in MongoDB yet.'
+                : 'MongoDB is not connected yet.'}
             </p>
             <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#6b7280]">
               {configured
-                ? 'Run migration 0008_clients_and_featured_metrics.sql in Supabase SQL Editor or manage clients inside /admin/clients.'
-                : 'Connect Supabase in .env.local or Vercel to display the Betroverse client roster.'}
+                ? 'Add or manage client records inside /admin/clients.'
+                : 'Configure MONGODB_URI in .env.local or Vercel to display the Betroverse client roster.'}
             </p>
             <Link
               href="/admin/clients"

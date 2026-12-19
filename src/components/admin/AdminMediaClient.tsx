@@ -32,9 +32,8 @@ import type { ParsedVideoEmbed } from '@/lib/media/videoEmbed'
 import {
   replaceProjectImageMedia,
   uploadAndAttachProjectImage,
-  type ProjectMediaWithProject,
-} from '@/lib/services/media.service'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+} from '@/lib/media/clientMediaActions'
+import type { ProjectMediaWithProject } from '@/lib/services/media.service'
 import type { EmbedProvider, MediaRole, MediaType } from '@/types/database'
 
 const PAGE_SIZE = 12
@@ -127,9 +126,8 @@ export function AdminMediaClient({
     setUploadProgress(5)
     setUploadStage('Starting upload...')
     try {
-      const supabase = createSupabaseBrowserClient()
       for (let i = 0; i < files.length; i += 1) {
-        await uploadAndAttachProjectImage(supabase, {
+        await uploadAndAttachProjectImage({
           projectId: selectedProjectId,
           file: files[i],
           mediaRole: imageRole,
@@ -166,8 +164,7 @@ export function AdminMediaClient({
     setUploadProgress(15)
     setUploadStage('Replacing image...')
     try {
-      const supabase = createSupabaseBrowserClient()
-      await replaceProjectImageMedia(supabase, {
+      await replaceProjectImageMedia({
         mediaId,
         file,
         onProgress: (p, s) => {
@@ -296,7 +293,7 @@ export function AdminMediaClient({
       <div>
         <h1 className="text-xl font-semibold text-white">Media Management</h1>
         <p className="mt-1 text-xs text-neutral-400">
-          Upload images to Supabase Storage and manage external Instagram,
+          Upload images to MongoDB GridFS and manage external Instagram,
           YouTube, and Vimeo embeds across projects.
         </p>
       </div>

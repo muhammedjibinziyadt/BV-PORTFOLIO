@@ -40,7 +40,6 @@ import {
   type AdminVideosState,
 } from '@/lib/server/admin.functions'
 import type { ProjectMediaWithProject } from '@/lib/services/media.service'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { EmbedProvider, MediaPublishStatus } from '@/types/database'
 
 export function AdminVideosClient({
@@ -174,14 +173,12 @@ export function AdminVideosClient({
 
     setUploadingThumb(true)
     try {
-      const supabase = createSupabaseBrowserClient()
       const res = await uploadProjectImageToStorage(
-        supabase,
         targetProject,
         file,
       )
       onDone(res.publicUrl)
-      notify('success', 'Thumbnail uploaded to Supabase Storage.')
+      notify('success', 'Thumbnail uploaded to MongoDB GridFS.')
     } catch (err) {
       notify(
         'error',
@@ -966,7 +963,7 @@ export function AdminVideosClient({
           <div className="p-12 text-center text-xs text-neutral-400">
             {configured
               ? 'No external videos added yet. Paste a URL above to register your first Reel, Post, YouTube, or Vimeo embed.'
-              : 'Connect Supabase in .env to manage external video embeds.'}
+              : 'Configure MONGODB_URI in .env.local to manage external video embeds.'}
           </div>
         )}
       </div>
@@ -999,7 +996,7 @@ export function AdminVideosClient({
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete external video?"
-        description="This removes the external video reference from Supabase. The original video on Instagram, YouTube, or Vimeo is never touched."
+        description="This removes the external video reference from MongoDB. The original video on Instagram, YouTube, or Vimeo is never touched."
         confirmLabel="Delete Video"
         busy={Boolean(deleteTarget && busyId === deleteTarget.id)}
         onConfirm={handleConfirmDelete}

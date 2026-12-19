@@ -183,18 +183,14 @@ export function AdminShell({
 
       {!configured && (
         <div className="border-b border-amber-500/25 bg-amber-500/10 px-4 py-3 text-center text-xs text-amber-200">
-          Supabase environment variables are not configured. Copy{' '}
+          MongoDB is not configured. Copy{' '}
           <code className="rounded bg-black/30 px-1.5 py-0.5">.env.example</code>{' '}
           to <code className="rounded bg-black/30 px-1.5 py-0.5">.env.local</code>{' '}
-          with{' '}
+          and set your{' '}
           <code className="rounded bg-black/30 px-1.5 py-0.5">
-            NEXT_PUBLIC_SUPABASE_URL
+            MONGODB_URI
           </code>{' '}
-          and{' '}
-          <code className="rounded bg-black/30 px-1.5 py-0.5">
-            NEXT_PUBLIC_SUPABASE_ANON_KEY
-          </code>
-          .
+          connection string.
         </div>
       )}
 
