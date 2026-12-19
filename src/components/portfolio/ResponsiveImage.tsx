@@ -13,6 +13,7 @@ interface ResponsiveImageProps {
   targetWidth?: number
   quality?: number
   priority?: boolean
+  draggable?: boolean
   className?: string
 }
 
@@ -25,6 +26,7 @@ export function ResponsiveImage({
   targetWidth = 1200,
   quality = 84,
   priority = false,
+  draggable,
   className,
 }: ResponsiveImageProps) {
   const optimizedSrc = getOptimizedImageUrl(src, {
@@ -46,6 +48,7 @@ export function ResponsiveImage({
       loading={priority ? 'eager' : 'lazy'}
       decoding={priority ? 'sync' : 'async'}
       fetchPriority={priority ? 'high' : 'auto'}
+      draggable={draggable}
       className={cn('block', className)}
     />
   )

@@ -8,11 +8,9 @@ import { cn } from '@/utils/cn'
 
 const NAV_ITEMS = [
   { label: 'Home', to: '/', hash: undefined },
+  { label: 'Clients', to: '/clients', hash: undefined },
   { label: 'Work', to: '/portfolio', hash: undefined },
-  { label: 'Selected', to: '/', hash: 'selected-works' },
-  { label: 'Process', to: '/', hash: 'agency-process' },
-  { label: 'About', to: '/', hash: 'agency-intro' },
-  { label: 'Contact', to: '/', hash: 'contact' },
+  { label: 'Showcase', to: '/', hash: 'client-portfolio-showcase' },
 ]
 
 export function SiteHeader({ brandName = 'Betroverse' }: { brandName?: string }) {

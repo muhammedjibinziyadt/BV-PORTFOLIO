@@ -21,6 +21,7 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
     active.thumbnail_url ??
     active.media.find((m) => m.media_type === 'image')?.media_url ??
     active.media.find((m) => m.thumbnail_url)?.thumbnail_url ??
+    active.client?.logo_url ??
     null
 
   const surroundTiles = Array.from({ length: 8 }, (_, idx) => {
@@ -28,6 +29,8 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
     const thumb =
       project.thumbnail_url ??
       project.media.find((m) => m.media_type === 'image')?.media_url ??
+      project.media.find((m) => m.thumbnail_url)?.thumbnail_url ??
+      project.client?.logo_url ??
       null
     return { project, thumb, idx: idx % projects.length }
   })
@@ -69,7 +72,12 @@ export function SpotlightMosaic({ projects }: SpotlightMosaicProps) {
       {/* Elevated Centered Spotlight Card */}
       <div className="pointer-events-none inset-0 flex items-center justify-center pt-6 md:absolute md:pt-0">
         <Link
-          href={`/portfolio/${active.slug}`}
+          href={
+            active.client?.slug
+              ? `/clients/${active.client.slug}`
+              : `/portfolio/${active.slug}`
+          }
+          prefetch={false}
           className="pointer-events-auto group relative flex w-full max-w-[340px] flex-col justify-between overflow-hidden rounded-[26px] border border-black/10 bg-[#0a0b0d] text-white shadow-[0_32px_70px_-16px_rgba(10,11,13,0.45)] transition-transform duration-500 hover:-translate-y-1.5"
         >
           <div className="relative aspect-[4/5] w-full overflow-hidden">

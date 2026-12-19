@@ -58,6 +58,15 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
+                    href="/clients"
+                    prefetch={false}
+                    className="transition-colors hover:text-[#0a0b0d]"
+                  >
+                    All Clients
+                  </Link>
+                </li>
+                <li>
+                  <Link
                     href="/portfolio"
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
@@ -66,20 +75,11 @@ export function SiteFooter({
                 </li>
                 <li>
                   <Link
-                    href="/#selected-works"
+                    href="/#client-portfolio-showcase"
                     prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
-                    Selected Works
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/#agency-process"
-                    prefetch={false}
-                    className="transition-colors hover:text-[#0a0b0d]"
-                  >
-                    Creative Process
+                    Client Showcase
                   </Link>
                 </li>
               </ul>
@@ -87,25 +87,16 @@ export function SiteFooter({
 
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#0a0b0d]">
-                Agency
+                Studio
               </p>
               <ul className="mt-4 space-y-2.5 text-sm text-[#52525b]">
                 <li>
                   <Link
-                    href="/#agency-intro"
+                    href="/portfolio?media=videos"
                     prefetch={false}
                     className="transition-colors hover:text-[#0a0b0d]"
                   >
-                    About Studio
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/#contact"
-                    prefetch={false}
-                    className="transition-colors hover:text-[#0a0b0d]"
-                  >
-                    Start a Project
+                    Video Reels
                   </Link>
                 </li>
                 <li>
